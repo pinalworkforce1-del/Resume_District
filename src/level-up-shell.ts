@@ -148,7 +148,12 @@ function refreshRail() {
   configureReturnButton();
   const app = document.querySelector<HTMLElement>("main.app");
   const stage = app?.querySelector<HTMLElement>(":scope > .stage");
-  if (!app || !stage) return;
+  if (!app || !stage) {
+    // The rail is inserted outside React's ownership. Remove it when the
+    // Immersive stage unmounts so it cannot cover Classic controls.
+    document.getElementById(RAIL_ID)?.remove();
+    return;
+  }
 
   app.classList.add("level-up-standard");
   let rail = document.getElementById(RAIL_ID) as HTMLElement | null;
