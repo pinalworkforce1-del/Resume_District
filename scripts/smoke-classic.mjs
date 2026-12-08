@@ -31,7 +31,16 @@ try{
  for(const name of ["Contact","Summary","Skills","Experience","Education"])await page.getByRole("button",{name,exact:true}).click();
  await finish.click();await xp(100);
  await page.locator(".rd-card").filter({hasText:"ATS: How it works"}).click();
- for(const button of await page.getByRole("button",{name:"Mark reviewed",exact:true}).all())await button.click();
+ const review=page.getByRole("button",{name:"Mark reviewed",exact:true});
+ const finishATS=page.getByRole("button",{name:"Complete both sections",exact:true});
+ assert.equal(await review.count(),2);
+ assert.equal(await finishATS.isEnabled(),false);
+ await review.first().click();
+ assert.equal(await review.count(),1);
+ assert.equal(await finishATS.isEnabled(),false);
+ await review.first().click();
+ assert.equal(await review.count(),0);
+ assert.equal(await finishATS.isEnabled(),true);
  await page.getByRole("button",{name:"Complete both sections"}).click();await xp(150);
  await page.getByRole("button",{name:"Immersive",exact:true}).click();
  await page.getByRole("button",{name:"Classic",exact:true}).click();await xp(150);
