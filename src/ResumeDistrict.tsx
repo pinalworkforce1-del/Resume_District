@@ -93,12 +93,49 @@ export default function ResumeDistrict(){
   const video=useRef<HTMLVideoElement>(null);
   const scene=j.scene;
   useEffect(()=>{const updateOnline=()=>setOnline(navigator.onLine);window.addEventListener("online",updateOnline);window.addEventListener("offline",updateOnline);return()=>{window.removeEventListener("online",updateOnline);window.removeEventListener("offline",updateOnline)}},[]);
-  useEffect(()=>{if(!authReady||!session)return;const cachedName=(localStorage.getItem(profileNameKey(session.user.id))||"").trim();try{const x=localStorage.getItem(storeFor(session.user.id));if(x){const parsed={...EMPTY,...JSON.parse(x)} as Journey;setJ({...parsed,name:cachedName||parsed.name||""});}else setJ(cachedName?{...EMPTY,name:cachedName}:EMPTY);}catch{setJ(cachedName?{...EMPTY,name:cachedName}:EMPTY)}setProfileName(cachedName);setReady(true)},[authReady,session?.user.id]);
-  useEffect(()=>{if(ready&&session){localStorage.setItem(storeFor(session.user.id),JSON.stringify(j));(window as any).LevelUpOfflineProgress?.save(MODULE_ID,j,{xp:j.xp,isComplete:j.completed.includes("reflection"),completedAt:j.completionDate||null})}},[j,ready,session?.user.id]);
+  // Hydrate before enabling writes; on a failed read retain device state but never overwrite cloud.
+  const [hydratedUser,setHydratedUser]=useState<string|null>(null);
+  const [cloudReadUser,setCloudReadUser]=useState<string|null>(null);
+  const userId=session?.user.id;
+  const hydrated=ready&&!!userId&&hydratedUser===userId;
+  useEffect(()=>{
+    if(!authReady||!userId)return;
+    let active=true;
+    setReady(false);setCloudReadUser(null);setHydratedUser(null);
+    let local:Journey={...EMPTY};
+    let cachedName="";
+    try{cachedName=(localStorage.getItem(profileNameKey(userId))||"").trim();const raw=localStorage.getItem(storeFor(userId));if(raw)local={...EMPTY,...JSON.parse(raw)};}catch{}
+    local={...local,name:cachedName||local.name};
+    const finish=(chosen:Journey,canonical:string,cloudOK:boolean)=>{
+      if(!active)return;
+      setJ({...chosen,name:canonical||chosen.name});setProfileName(canonical||cachedName);
+      setHydratedUser(userId);setCloudReadUser(cloudOK?userId:null);setSync(cloudOK?"saved":"error");setReady(true);
+    };
+    if(!supabase){finish(local,cachedName,false);return}
+    Promise.all([supabase.from("module_progress").select("journey_state").eq("user_id",userId).eq("module_id",MODULE_ID).maybeSingle(),supabase.from("profiles").select("display_name").eq("user_id",userId).maybeSingle()]).then(([progress,profile])=>{
+      if(!active)return;
+      if(progress.error||profile.error){finish(local,cachedName,false);return}
+      const canonical=(profile.data?.display_name||"").trim();
+      if(canonical){try{localStorage.setItem(profileNameKey(userId),canonical)}catch{}}
+      const raw=progress.data?.journey_state;
+      if(raw){
+        const remote={...EMPTY,...raw} as Journey;
+        const localIds=new Set(local.completed),remoteIds=new Set(remote.completed);
+        const localCovers=remote.completed.every(id=>localIds.has(id)),remoteCovers=local.completed.every(id=>remoteIds.has(id));
+        // Divergent histories require explicit reconciliation; never silently discard either.
+        if(!localCovers&&!remoteCovers){finish(local,cachedName,false);return}
+        const chosen=remoteCovers&&(!localCovers||remote.xp>=local.xp)?remote:local;
+        if(chosen.xp<Math.max(local.xp,remote.xp)||(local.completed.includes("reflection")||remote.completed.includes("reflection"))&&!chosen.completed.includes("reflection")){finish(local,cachedName,false);return}
+        finish(chosen,canonical,true);
+      }else finish(local,canonical,true);
+    }).catch(()=>finish(local,cachedName,false));
+    return()=>{active=false};
+  },[authReady,userId]);
+  useEffect(()=>{if(hydrated&&session){localStorage.setItem(storeFor(session.user.id),JSON.stringify(j));(window as any).LevelUpOfflineProgress?.save(MODULE_ID,j,{xp:j.xp,isComplete:j.completed.includes("reflection"),completedAt:j.completionDate||null})}},[j,hydrated,session?.user.id]);
   useEffect(()=>{if(!supabase){setAuthReady(true);return}let active=true;const timer=window.setTimeout(()=>{if(active)setAuthReady(true)},2500);supabase.auth.getSession().then(({data})=>{if(!active)return;window.clearTimeout(timer);setSession(data.session);setAuthReady(true)}).catch(()=>{if(active)setAuthReady(true)});const {data}=supabase.auth.onAuthStateChange((_event,next)=>{setSession(next);setAuthReady(true)});return()=>{active=false;window.clearTimeout(timer);data.subscription.unsubscribe()}},[]);
-  useEffect(()=>{if(!session||!supabase)return;Promise.all([supabase.from("module_progress").select("journey_state").eq("user_id",session.user.id).eq("module_id",MODULE_ID).maybeSingle(),supabase.from("profiles").select("display_name").eq("user_id",session.user.id).maybeSingle()]).then(([progress,profile])=>{if(progress.error||profile.error){setSync("error");return}const canonical=(profile.data?.display_name||"").trim();if(canonical)localStorage.setItem(profileNameKey(session.user.id),canonical);setProfileName(canonical||profileName);if(progress.data?.journey_state){const remote={...EMPTY,...progress.data.journey_state} as Journey;setJ(local=>{const chosen=remote.completed.length>local.completed.length||remote.xp>local.xp?remote:local;return canonical?{...chosen,name:canonical}:chosen})}else if(canonical)setJ(local=>({...local,name:canonical}));setSync("saved")})},[session?.user.id]);
-  useEffect(()=>{if(!ready||j.mazeXpV1)return;const legacyTips=tipNames.filter(t=>j.completed.includes("tip-"+slug(t))).length;setJ(v=>({...v,xp:v.xp+(legacyTips*25),mazeXpV1:true}));},[ready,j.mazeXpV1]);
-  useEffect(()=>{if(!session||!supabase||!ready)return;setSync("saving");const timer=setTimeout(async()=>{const done=j.completed.includes("reflection");const {error}=await supabase!.from("module_progress").upsert({user_id:session.user.id,module_id:MODULE_ID,journey_state:j,xp:j.xp,is_complete:done,completed_at:j.completionDate||null},{onConflict:"user_id,module_id"});if(!error)(window as any).LevelUpOfflineProgress?.markSynced(MODULE_ID);setSync(error?"error":"saved")},800);return()=>clearTimeout(timer)},[j,session?.user.id,ready]);
+  // Cloud hydration is handled above before persistence.
+  useEffect(()=>{if(!hydrated||j.mazeXpV1)return;const legacyTips=tipNames.filter(t=>j.completed.includes("tip-"+slug(t))).length;setJ(v=>({...v,xp:v.xp+(legacyTips*25),mazeXpV1:true}));},[hydrated,j.mazeXpV1]);
+  useEffect(()=>{if(!session||!supabase||!hydrated||cloudReadUser!==session.user.id)return;setSync("saving");const timer=setTimeout(async()=>{const done=j.completed.includes("reflection");const {error}=await supabase!.from("module_progress").upsert({user_id:session.user.id,module_id:MODULE_ID,journey_state:j,xp:j.xp,is_complete:done,completed_at:j.completionDate||null},{onConflict:"user_id,module_id"});if(!error)(window as any).LevelUpOfflineProgress?.markSynced(MODULE_ID);setSync(error?"error":"saved")},800);return()=>clearTimeout(timer)},[j,session?.user.id,hydrated,cloudReadUser]);
   useEffect(()=>{video.current?.pause();setPlaying(false);setStarted(false);setInteractionReady(scene>=13);video.current?.load();},[scene]);
   useEffect(()=>{if(video.current)video.current.playbackRate=j.playbackRate||1},[j.playbackRate,scene]);
   useEffect(()=>{if(!video.current||scene>=13)return;const t=setTimeout(()=>video.current?.play().catch(()=>{}),220);return()=>clearTimeout(t)},[scene]);
@@ -114,7 +151,7 @@ export default function ResumeDistrict(){
   function restart(){if(confirm("Restart Resume District and clear this test progress?"))setJ({...EMPTY,name:j.name})}
   async function magic(){if(!supabase||!email.trim())return;const {error}=await supabase.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:authRedirectUrl()}});if(!error)setSent(true)}
   async function beginWithName(name:string){update({name});if(session&&supabase&&!profileName){const {error}=await supabase.from("profiles").upsert({user_id:session.user.id,display_name:name},{onConflict:"user_id",ignoreDuplicates:true});if(!error)setProfileName(name)}}
-  if(!ready||!authReady)return <main className="loading">Loading Resume District…</main>;
+  if(!authReady||(session&&!hydrated))return <main className="loading">Loading Resume District…</main>;
   if(supabaseConfigured&&!session)return <main className="welcome auth"><section><div className="brand"><b>LU</b><span>LEVEL UP<small>RESUME DISTRICT</small></span></div><p className="kicker">YOUR NEXT DISTRICT IS OPEN</p><h1>Sign in to continue</h1><p>Your Level Up account saves your progress across devices.</p>{sent?<div className="feedback"><b>Check your email</b><p>Use the secure link to return to Resume District.</p></div>:<><label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} onKeyDown={e=>e.key==="Enter"&&magic()}/></label><button className="primary" onClick={magic}>Email my sign-in link</button></>}</section></main>;
   if(!j.name)return <main className="welcome"><section><div className="brand"><b>LU</b><span>LEVEL UP<small>RESUME DISTRICT</small></span></div><p className="kicker">INTERVIEW UNLOCKED • EPISODE 1</p><h1>Show what you can do.</h1><p>Turn work, school, caregiving, service, and life experience into résumé-ready evidence.</p><label>What should we call you?<input autoFocus onKeyDown={e=>{const n=(e.target as HTMLInputElement).value.trim();if(e.key==="Enter"&&n)void beginWithName(n)}}/></label><p className="hint">Enter your name and press Enter to begin.</p></section></main>;
   const num=String(scene+1).padStart(2,"0");
