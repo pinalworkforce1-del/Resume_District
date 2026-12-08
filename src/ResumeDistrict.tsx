@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./classic.css";
+import { reconcileProgress } from "./progress-reconcile";
 import type { Session } from "@supabase/supabase-js";
 import { authRedirectUrl, supabase, supabaseConfigured } from "@/lib/supabase";
 
@@ -140,18 +141,19 @@ export default function ResumeDistrict(){
       const raw=progress.data?.journey_state;
       if(raw){
         const remote={...EMPTY,...raw} as Journey;
-        const localIds=new Set(local.completed),remoteIds=new Set(remote.completed);
-        const localCovers=remote.completed.every(id=>localIds.has(id)),remoteCovers=local.completed.every(id=>remoteIds.has(id));
-        // Divergent histories require explicit reconciliation; never silently discard either.
-        if(!localCovers&&!remoteCovers){finish(local,cachedName,false);return}
-        const chosen=remoteCovers&&(!localCovers||remote.xp>=local.xp)?remote:local;
-        if(chosen.xp<Math.max(local.xp,remote.xp)||(local.completed.includes("reflection")||remote.completed.includes("reflection"))&&!chosen.completed.includes("reflection")){finish(local,cachedName,false);return}
-        finish(chosen,canonical,true);
+        const resolution=reconcileProgress(local,remote);
+        finish(resolution.chosen,canonical,resolution.safe);
       }else finish(local,canonical,true);
     }).catch(()=>finish(local,cachedName,false));
     return()=>{active=false};
   },[authReady,userId]);
-  useEffect(()=>{if(hydrated&&session){localStorage.setItem(storeFor(session.user.id),JSON.stringify(j));(window as any).LevelUpOfflineProgress?.save(MODULE_ID,j,{xp:j.xp,isComplete:j.completed.includes("reflection"),completedAt:j.completionDate||null})}},[j,hydrated,session?.user.id]);
+  useEffect(()=>{
+    if(!hydrated||!session)return;
+    localStorage.setItem(storeFor(session.user.id),JSON.stringify(j));
+    // Do not put an unverified/conflicting snapshot into the shared offline upload queue.
+    if(cloudReadUser!==session.user.id)return;
+    (window as any).LevelUpOfflineProgress?.save(MODULE_ID,j,{xp:j.xp,isComplete:j.completed.includes("reflection"),completedAt:j.completionDate||null});
+  },[j,hydrated,session?.user.id,cloudReadUser]);
   useEffect(()=>{if(!supabase){setAuthReady(true);return}let active=true;const timer=window.setTimeout(()=>{if(active)setAuthReady(true)},2500);supabase.auth.getSession().then(({data})=>{if(!active)return;window.clearTimeout(timer);setSession(data.session);setAuthReady(true)}).catch(()=>{if(active)setAuthReady(true)});const {data}=supabase.auth.onAuthStateChange((_event,next)=>{setSession(next);setAuthReady(true)});return()=>{active=false;window.clearTimeout(timer);data.subscription.unsubscribe()}},[]);
   // Cloud hydration is handled above before persistence.
   useEffect(()=>{if(!hydrated||j.mazeXpV1)return;const legacyTips=tipNames.filter(t=>j.completed.includes("tip-"+slug(t))).length;setJ(v=>({...v,xp:v.xp+(legacyTips*25),mazeXpV1:true}));},[hydrated,j.mazeXpV1]);
