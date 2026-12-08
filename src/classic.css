@@ -60,3 +60,14 @@
 .rd-classic .rd-recruiter>img{width:30%;max-width:220px;height:auto;border-radius:10px}
 .rd-classic .rd-recruiter-copy{display:flex;flex-direction:column;gap:9px;flex:1;min-width:0}
 @media(max-width:760px){.rd-classic .rd-recruiter{flex-direction:column;align-items:stretch}.rd-classic .rd-recruiter>img{width:100%;max-width:none}.rd-classic .rd-card{padding:14px}}
+
+/* Experience Translator uses shared activity styling in both modes. */
+.translator-nova{display:grid;gap:12px}
+.translator-nova label{margin:4px 0}
+.translator-nova textarea{width:100%;resize:vertical;min-height:72px}
+.translator-options{display:grid;gap:10px}
+.translator-options .translator-option{display:grid;gap:8px;text-align:left;padding:16px;border-radius:12px;border:1px solid #82b8b4;background:#eff7f6;color:#183247}
+.translator-options .translator-option[aria-pressed=true]{border:2px solid #087c79;background:#dcefeb;color:#104c48}
+.translator-options .translator-option small{font-weight:700;color:#086966}
+.translator-nova .translator-confirm{display:flex;align-items:flex-start;gap:10px;font-weight:600;margin:14px 0}
+.translator-nova .translator-confirm input{width:20px;height:20px;flex:0 0 20px;accent-color:#087c79;margin-top:2px}
