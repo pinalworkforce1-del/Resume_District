@@ -22,6 +22,7 @@ try{
  assert.equal((await page.locator(".hud strong").textContent()).trim(),"50 XP");
  await page.getByRole("button",{name:"Classic",exact:true}).click();
  await xp(50);
+ await page.locator("#level-up-scene-rail").waitFor({state:"detached"});
  assert.match(await page.locator(".rd-card").filter({hasText:"Sports"}).textContent(),/Completed/);
  await page.getByRole("button",{name:"Build a clear résumé",exact:true}).click();
  await page.locator(".rd-card").filter({hasText:"Résumé anatomy"}).click();
