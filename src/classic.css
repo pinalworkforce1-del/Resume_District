@@ -35,3 +35,28 @@
 .rd-classic .modal .email-answer{margin-top:18px}
 .rd-classic .modal .rd-paper{background:white;color:#183247}
 @media(max-width:760px){.rd-classic .modal{padding:16px;width:100%}.rd-classic .modal .email-card{padding:14px;min-height:160px}}
+
+/* Guided learning: activities primary, navigation secondary. */
+.rd-classic .rd-card{background:#eff7f6;border-color:#82b8b4;gap:10px}
+.rd-classic .rd-card:hover{border-color:#087c79;background:#e5f2ef}
+.rd-classic .rd-card:focus-visible,.rd-classic .rd-actions button:focus-visible,.rd-classic nav button:focus-visible{outline:3px solid #087c79;outline-offset:3px}
+.rd-classic .rd-card.rd-done{background:#f6faf8;border-color:#b1d3c4}
+.rd-classic .rd-activity-label{font-size:.68rem;letter-spacing:.09em;font-weight:750;color:#086966}
+.rd-classic .rd-card>strong,.rd-classic .rd-recruiter-copy>strong{font-size:1.08rem;line-height:1.35}
+.rd-classic .rd-card-footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:auto;padding-top:6px;width:100%}
+.rd-classic .rd-card-cta{background:#087c79;color:#fff;border-radius:8px;padding:9px 12px;font-weight:700;font-size:.85rem}
+.rd-classic .rd-done .rd-card-cta{background:#fff;color:#086966;border:1px solid #a8cfc2}
+.rd-classic .rd-actions{border-top:1px solid #dce5e8;padding-top:18px}
+.rd-classic .rd-actions button{background:#fff;color:#183247;border:1px solid #b8ccd3;font-weight:600}
+.rd-classic .rd-actions button:hover:not(:disabled){background:#edf4f4;border-color:#087c79}
+.rd-classic .rd-layout nav button{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rd-classic .rd-nav-check{color:#147747;font-weight:900;flex-shrink:0}
+.rd-classic .rd-nav-count{color:#086966;font-weight:700;flex-shrink:0}
+.rd-classic nav button[aria-current=step] :is(.rd-nav-check,.rd-nav-count){color:white}
+.rd-classic .rd-optional{display:block;font-size:.7rem;opacity:.8}
+.rd-classic .rd-xp-track{height:7px;background:#e0ebeb;border-radius:8px;overflow:hidden;margin-top:16px}
+.rd-classic .rd-xp-track>span{display:block;background:#087c79;height:100%;border-radius:8px}
+.rd-classic .rd-recruiter{display:flex;flex-direction:row;align-items:center;gap:18px;margin-top:18px!important}
+.rd-classic .rd-recruiter>img{width:30%;max-width:220px;height:auto;border-radius:10px}
+.rd-classic .rd-recruiter-copy{display:flex;flex-direction:column;gap:9px;flex:1;min-width:0}
+@media(max-width:760px){.rd-classic .rd-recruiter{flex-direction:column;align-items:stretch}.rd-classic .rd-recruiter>img{width:100%;max-width:none}.rd-classic .rd-card{padding:14px}}
