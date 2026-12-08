@@ -10,6 +10,21 @@ try{
  await page.locator(".rd-classic").waitFor();
  const xp=async n=>assert.equal((await page.locator(".rd-controls strong").textContent()).trim(),n+" XP");
  await xp(0);
+ for(const width of [1365,390]){
+  await page.setViewportSize({width,height:900});
+  for(const lesson of ["Professional email","Keywords and job descriptions","Digital presence","Résumé integrity","Your résumé plan","Reflection and next steps","Build a clear résumé"]){
+   await page.getByRole("button",{name:lesson,exact:true}).click();
+   const layout=await page.locator(".rd-panel").evaluate(panel=>{
+    const p=panel.getBoundingClientRect(),footer=panel.querySelector(".rd-actions").getBoundingClientRect();
+    return {overflow:[...panel.querySelectorAll(".rd-card")].some(card=>{const r=card.getBoundingClientRect();return r.bottom>p.bottom+1||r.right>p.right+1||r.bottom>footer.top+1||r.height>300&&card.parentElement===panel}),footerContained:footer.bottom<=p.bottom+1};
+   });
+   assert.equal(layout.overflow,false,`Card overflow: ${lesson} at ${width}px`);
+   assert.equal(layout.footerContained,true,`Footer overflow: ${lesson} at ${width}px`);
+  }
+ }
+ await page.setViewportSize({width:1365,height:900});
+ console.log("PASS: standalone card and footer containment at desktop and mobile widths");
+
  await page.getByRole("button",{name:"Your experience counts",exact:true}).click();
  await page.locator(".rd-card").filter({hasText:"Sports"}).click();
  await page.getByRole("button",{name:/No — this doesn.t fit me/}).click();
