@@ -7,3 +7,31 @@
 .rd-classic .rd-grid>div{display:flex;min-width:0}
 .rd-classic .rd-grid .rd-card{height:auto;align-self:stretch;flex:1;min-width:0}
 .rd-classic .rd-actions{position:static;clear:both}
+
+/* Classic owns the palette of shared activity dialogs, without changing Immersive. */
+.rd-classic .modal-backdrop{background:rgba(18,43,62,.62);padding:16px}
+.rd-classic .modal{color:#183247;background:#fff;border:1px solid #cbdce1;box-shadow:0 20px 60px #122b3e40;border-radius:18px;max-height:calc(100dvh - 32px);box-sizing:border-box;color-scheme:light}
+.rd-classic .modal h2{color:#183247;font-size:clamp(1.5rem,3vw,2.15rem);line-height:1.2}
+.rd-classic .modal :is(h3,h4,legend,label,strong,b){color:#183247}
+.rd-classic .modal p,.rd-classic .modal dd{color:#344e60}
+.rd-classic .modal button{background:#f2f7f8;color:#183247;border:1px solid #b8ccd3;border-radius:9px;padding:10px 14px;font-weight:650;cursor:pointer;box-shadow:none;text-shadow:none;white-space:normal}
+.rd-classic .modal button:hover:not(:disabled){border-color:#087c79}
+.rd-classic .modal button:focus-visible,.rd-classic .modal :is(input,textarea,select,summary):focus-visible{outline:3px solid #087c79;outline-offset:2px}
+.rd-classic .modal button.primary{background:#087c79;color:#fff;border-color:#087c79;margin-top:12px}
+.rd-classic .modal button:disabled{background:#e4eaed;color:#586b77;border-color:#cbd6db;opacity:1;cursor:not-allowed}
+.rd-classic .modal button.close{background:#eef3f5;color:#183247;min-width:40px;min-height:40px;padding:6px}
+.rd-classic .modal :is(input,textarea,select){background:white;color:#183247;border:1px solid #a9bec7;border-radius:8px;box-sizing:border-box}
+.rd-classic .modal :is(input,textarea)::placeholder{color:#607684}
+.rd-classic .modal :is(.feedback,.draft,.micro,.prompt,.coach,.source-fit-check,.email-answer,.takeaway){background:#f1f7f7;color:#183247;border:1px solid #c3dadd;border-radius:10px}
+.rd-classic .modal :is(.flip-grid details,.review dl div,.email-card){background:#f7fafb;color:#183247;border:1px solid #cbdce1}
+.rd-classic .modal :is(.flip-grid summary,.review dt,.email-progress,.review-head strong,.review footer span){color:#086966}
+.rd-classic .modal .flip-grid summary small{color:#506a79}
+.rd-classic .modal :is(.selected,.right,button[aria-pressed=true]){background:#dcefeb;color:#104c48;border-color:#087c79}
+.rd-classic .modal .challenge button.wrong{background:#fff0ed;color:#842b29;border-color:#c67b72}
+.rd-classic .modal .email-card{min-height:200px;padding:22px;overflow-wrap:anywhere}
+.rd-classic .modal .email-card>div{min-width:0;max-width:100%}
+.rd-classic .modal .email-card>div>strong{color:#183247;font-size:clamp(1.1rem,3vw,1.8rem)}
+.rd-classic .modal .email-actions{margin-top:20px;flex-wrap:wrap}
+.rd-classic .modal .email-answer{margin-top:18px}
+.rd-classic .modal .rd-paper{background:white;color:#183247}
+@media(max-width:760px){.rd-classic .modal{padding:16px;width:100%}.rd-classic .modal .email-card{padding:14px;min-height:160px}}
