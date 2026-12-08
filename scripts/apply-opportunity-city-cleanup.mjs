@@ -41,17 +41,8 @@ replaceOne(
   'const phases=[["Experience",0,3],["Build Résumé",5,7],["Professional Brand",8,10],["Reflection",12,12]] as const;\nconst CORE_SCENES=[0,2,3,5,7,8,9,10,12] as const;\nfunction normalizeScene(scene:number){if(scene===1)return 0;if(scene===4)return 3;if(scene===11)return 10;if(scene>=13)return 12;return scene}'
 );
 
-replaceOne(
-  "local state migration",
-  'useEffect(()=>{if(!authReady||!session)return;const cachedName=(localStorage.getItem(profileNameKey(session.user.id))||"").trim();try{const x=localStorage.getItem(storeFor(session.user.id));if(x){const parsed={...EMPTY,...JSON.parse(x)} as Journey;setJ({...parsed,name:cachedName||parsed.name||""});}else setJ(cachedName?{...EMPTY,name:cachedName}:EMPTY);}catch{setJ(cachedName?{...EMPTY,name:cachedName}:EMPTY)}setProfileName(cachedName);setReady(true)},[authReady,session?.user.id]);',
-  'useEffect(()=>{if(!authReady||!session)return;const cachedName=(localStorage.getItem(profileNameKey(session.user.id))||"").trim();try{const x=localStorage.getItem(storeFor(session.user.id));if(x){const parsed={...EMPTY,...JSON.parse(x)} as Journey;parsed.scene=normalizeScene(parsed.scene);setJ({...parsed,name:cachedName||parsed.name||""});}else setJ(cachedName?{...EMPTY,name:cachedName}:EMPTY);}catch{setJ(cachedName?{...EMPTY,name:cachedName}:EMPTY)}setProfileName(cachedName);setReady(true)},[authReady,session?.user.id]);'
-);
-
-replaceOne(
-  "remote state migration",
-  'const remote={...EMPTY,...progress.data.journey_state} as Journey;setJ(local=>',
-  'const remote={...EMPTY,...progress.data.journey_state} as Journey;remote.scene=normalizeScene(remote.scene);setJ(local=>'
-);
+replaceOne("hydrated local route",'local={...local,name:cachedName||local.name};','local={...local,name:cachedName||local.name,scene:normalizeScene(local.scene)};');
+replaceOne("hydrated remote route",'const remote={...EMPTY,...raw} as Journey;','const remote={...EMPTY,...raw} as Journey;remote.scene=normalizeScene(remote.scene);');
 
 replaceOne(
   "next routing",
