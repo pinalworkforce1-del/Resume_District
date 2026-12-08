@@ -26,3 +26,14 @@ jobs:
           done
       - name: Validate existing offline package
         run: node scripts/generate-offline-manifest.mjs dist /Resume_District/
+      - run: npm install --no-save playwright@1.55.0
+      - run: npx playwright install --with-deps chromium
+      - name: Start isolated preview
+        run: |
+          nohup npx vite preview --host 127.0.0.1 --port 4173 >/tmp/classic-preview.log 2>&1 &
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:4173/Resume_District/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - run: node scripts/smoke-classic.mjs
