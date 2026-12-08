@@ -318,7 +318,7 @@ function renderModal(kind:string,j:Journey,answer:(p:Partial<Answers>)=>void,com
     </>
   }
   if(kind.startsWith("skill:")){const id=kind.slice(6),s=skillLessons.find(x=>x[0]===id)!,reflection=a.skillReflections?.[id]||"";return <><div className="micro"><h3>{s[1]} in action</h3><p>{s[2]}</p><h3>Why employers value it</h3><p>{s[3]}</p></div><p>Have you used this skill?</p><button type="button" aria-pressed={reflection!=="Not used yet"} onClick={()=>answer({skillReflections:{...(a.skillReflections||{}),[id]:reflection==="Not used yet"?"":reflection}})}>Yes — I have used this skill</button><button type="button" aria-pressed={reflection==="Not used yet"} onClick={()=>answer({skillReflections:{...(a.skillReflections||{}),[id]:"Not used yet"}})}>No — I have not used this skill yet</button>{reflection!=="Not used yet"&&<Field label="Where have you used this skill?" value={reflection} onChange={v=>answer({skillReflections:{...(a.skillReflections||{}),[id]:v}})} placeholder="A short example from work, school, home, or your community"/>}<button className="primary" disabled={!reflection.trim()} onClick={()=>{complete("skill-"+id,25);close()}}>Skill explored • 25 XP</button></>}
-  if(kind==="translator"){const bullet=buildBullet(a);return <><p>Describe only what actually happened. Use an accurate action verb and include a result only if you can explain how your work contributed to it.</p><Field label="What did you actually do? Begin with a verb if possible." value={a.task} onChange={v=>answer({task:v})} placeholder="Example: Organized appointments and transportation"/><Choices label="Choose an opening action to consider" items={["Coordinated","Organized","Supported","Created","Resolved","Maintained","Trained","Assisted","Other"]} value={a.action} onChange={v=>answer({action:v})}/><Field label="What skill did that demonstrate?" value={a.skill} onChange={v=>answer({skill:v})} placeholder="planning, communication, teamwork…"/><Field label="What changed or was accomplished? (optional)" value={a.result} onChange={v=>answer({result:v})}/><div className="draft"><b>Your editable résumé bullet</b><p>Start with the draft below. If appropriate, edit the opening verb and add a verified skill or result yourself.</p><button type="button" disabled={!a.task?.trim()||!a.action} onClick={()=>answer({bullet})}>Use task as draft</button><textarea value={a.bullet??bullet} onChange={e=>answer({bullet:e.target.value})}/></div><button className="primary" disabled={!a.task?.trim()||!a.action||!(a.bullet??bullet).trim()} onClick={()=>{answer({bullet:(a.bullet??bullet).trim()});complete("translator",125);close()}}>Save résumé bullet • 125 XP</button></>}
+  if(kind==="translator")return <ExperienceTranslator answers={a} already={j.completed.includes("translator")} save={p=>{answer(p);complete("translator",125);close()}}/>;
   if(kind==="ats")return <ATSActivity completed={j.completed} complete={complete} close={close}/>;
   if(kind.startsWith("tip:")){const t=kind.slice(4),copy:Record<string,string>={"Too Long":"Keep the most relevant evidence easy to scan. More words do not always mean more value.","No Focus":"Aim the résumé at a target role. Relevant evidence helps a recruiter understand your fit quickly.","Unprofessional":"Use consistent formatting, an appropriate email address, and language you would confidently discuss in an interview.","Confusing Templates":"Simple structure helps recruiters—and applicant tracking systems—find your skills and experience.","ATS Scanner":"Applicant tracking systems often look for readable structure and relevant terms from the posting.","ATS Approved":"Clear headings, standard fonts, and truthful job-relevant keywords are safer than decorative complexity.","Right Path":"Choose clarity, evidence, relevance, and honesty at every step.","Résumé Quest Tip":"A strong résumé earns the next conversation. It does not need to tell your whole life story."};return <><div className="micro"><h3>{t}</h3><p>{copy[t]}</p></div><button className="primary" onClick={close}>Got it</button></>}
   if(kind==="email")return <EmailCheckpoint done={()=>{answer({emailTakeaway:"Use a recognizable, name-based email address without jokes, provocative language, or distracting numbers."});complete("email",75);close()}}/>;
@@ -341,12 +341,63 @@ function Recruiter({j,answer,complete,close}:{j:Journey;answer:(p:Partial<Answer
 }
 function Challenge({prompt,options,correct,explain,done}:{prompt:string;options:string[];correct:number;explain:string;done:()=>void}){const [pick,setPick]=useState<number|null>(null);return <><h3>{prompt}</h3><div className="challenge">{options.map((x,i)=><button className={pick===i?(i===correct?"right":"wrong"):""} onClick={()=>setPick(i)} key={x}>{x}</button>)}</div>{pick!==null&&<div className="feedback"><b>{pick===correct?"Strong choice":"Look again"}</b><p>{explain}</p></div>}<button className="primary" disabled={pick!==correct} onClick={done}>Save and continue</button></>}
 function Review({j}:{j:Journey}){const a=j.answers;const explored=sourceOrder.map(s=>{const r=a.experienceResponses?.[s],fit=a.experienceFit?.[s];if(fit==="not-me")return `${s}: explored — not part of my experience`;return r?.note?`${s}: ${r.skills.join(", ")} — ${r.note}`:""}).filter(Boolean).join(" | ");const skillUses=skillLessons.map(s=>a.skillReflections?.[s[0]]?`${s[1]}: ${a.skillReflections[s[0]]}`:"").filter(Boolean).join(" | ");const rows=[["Experience explored",explored||"Not yet captured"],["Skills in my life",skillUses||"Not yet captured"],["Résumé bullet",a.bullet||"Not yet captured"],["Professional email",a.emailTakeaway||"Not yet captured"],["Recruiter perspective",a.recruiterTakeaway||"Bonus activity not completed"],["Keyword / ATS takeaway",a.keywordTakeaway||"Not yet captured"],["Digital presence",a.digitalTakeaway||"Not yet captured"],["Integrity",a.integrityTakeaway||"Not yet captured"],["Résumé plan",a.support||"Not yet captured"],["Most useful lesson",a.lesson||"Not yet captured"],["Experience to add",a.addThisWeek||"Not yet captured"],["Next step",a.nextAction||"Not yet captured"]];return <div className="review"><div className="review-head"><div><p className="kicker">RESUME DISTRICT REVIEW</p><h3>{j.name}'s next career-coach conversation</h3></div><strong>{j.xp} XP</strong></div><p className="takeaway">You explored how life experience becomes workplace evidence—and how a clear, honest résumé can earn the next conversation.</p><dl>{rows.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl><section className="coach"><h3>Career coach conversation starter</h3><p>“Which experience gives us the strongest evidence for the role you want next, and how can we tailor that evidence to a real job posting?”</p></section><footer><span>🏅 Resume District completed {j.completionDate?new Date(j.completionDate).toLocaleDateString():""}</span><button className="primary" onClick={()=>window.print()}>Print / Save as PDF</button></footer></div>}
-function buildBullet(a:Answers){
- const task=(a.task||"").trim().replace(/[.!?]+$/,"");
- if(!task||!a.action)return "Choose an action and describe what you did to create a draft.";
- // Keep the participant's own task wording intact; never automatically attach an incompatible verb or unverified result.
- const base=task.charAt(0).toUpperCase()+task.slice(1);
- return base+".";
+type TranslatorDrafts={clearDirect:string;skillsForward:string};
+function ExperienceTranslator({answers:a,already,save}:{answers:Answers;already:boolean;save:(p:Partial<Answers>)=>void}){
+  const [story,setStory]=useState(a.task||"");
+  const [details,setDetails]=useState(a.result||"");
+  const [question,setQuestion]=useState("");
+  const [reply,setReply]=useState("");
+  const [followups,setFollowups]=useState(0);
+  const [drafts,setDrafts]=useState<TranslatorDrafts|null>(null);
+  const [bullet,setBullet]=useState(a.bullet||"");
+  const [confirmed,setConfirmed]=useState(false);
+  const [manual,setManual]=useState(!supabaseConfigured||!navigator.onLine);
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState("");
+  const [online,setOnline]=useState(navigator.onLine);
+  const mounted=useRef(true);
+  const pending=useRef(false);
+  useEffect(()=>{mounted.current=true;const change=()=>setOnline(navigator.onLine);window.addEventListener("online",change);window.addEventListener("offline",change);return()=>{mounted.current=false;window.removeEventListener("online",change);window.removeEventListener("offline",change)}},[]);
+  const canAI=!!supabase&&online;
+  function resetSuggestions(){setQuestion("");setReply("");setFollowups(0);setDrafts(null);setConfirmed(false);setMessage("")}
+  function selectBullet(value:string){setBullet(value);setConfirmed(false)}
+  async function generate(){
+    if(pending.current||!story.trim()||!canAI||!supabase)return;
+    if(question&&!reply.trim())return;
+    const extra=[details.trim(),question?reply.trim():""].filter(Boolean).join("\n");
+    if(question&&reply.trim())setDetails(extra);
+    setQuestion("");setReply("");setDrafts(null);setConfirmed(false);setMessage("");setBusy(true);pending.current=true;
+    try{
+      const {data:auth,error:authError}=await supabase.auth.getSession();
+      if(authError||!auth.session)throw new Error("Sign in to use Nova.");
+      // The existing authenticated resume-ai bullet mode performs a structured generation and an integrity check.
+      const {data,error}=await supabase.functions.invoke("resume-ai",{body:{mode:"bullet",evidence:{story:story.trim(),context:extra,skill:"",targetRole:"",occupationCode:""}}});
+      if(!mounted.current)return;
+      if(error||!data)throw new Error("Nova is temporarily unavailable.");
+      if(data.integrityFailed){setMessage("Nova could not verify the wording against your experience. Add a specific detail or write your own bullet.");return}
+      if(data.needsClarification){
+        if(followups>=2){setMessage("Nova needs more specific evidence. Add details about your own actions, or finish using the manual option.");return}
+        setFollowups(n=>n+1);
+        setQuestion(typeof data.question==="string"&&data.question.trim()?data.question.slice(0,260):"What were you personally responsible for doing?");
+        return;
+      }
+      if(typeof data.clearDirect!=="string"||!data.clearDirect.trim()||typeof data.skillsForward!=="string"||!data.skillsForward.trim())throw new Error("Nova did not return two usable drafts.");
+      setDrafts({clearDirect:data.clearDirect.trim(),skillsForward:data.skillsForward.trim()});setManual(false);
+    }catch{
+      if(mounted.current)setMessage("Nova could not generate suggestions right now. Your experience is still here. Try again or write your own bullet.");
+    }finally{pending.current=false;if(mounted.current)setBusy(false)}
+  }
+  return <div className="translator-nova">
+    <p>Everyday experiences can show workplace skills. Describe something you actually did; you don't need to know résumé language yet.</p>
+    <label>1. Tell us about something you've done.<textarea maxLength={2200} rows={3} disabled={busy} value={story} onChange={e=>{setStory(e.target.value);resetSuggestions()}} placeholder="For example, I built a model airplane or helped organize a school fundraiser."/></label>
+    <label>Any additional details or results? (optional)<textarea maxLength={900} rows={2} disabled={busy} value={details} onChange={e=>{setDetails(e.target.value);resetSuggestions()}} placeholder="What did you personally do? How did you do it? What happened?"/></label>
+    {question&&<div className="micro"><h3>Nova has a follow-up question</h3><p>{question}</p><label>Your response<textarea rows={2} maxLength={Math.max(0,900-details.length-1)} disabled={busy} value={reply} onChange={e=>setReply(e.target.value)}/></label></div>}
+    {canAI?<button type="button" className="primary" disabled={busy||!story.trim()||!!question&&!reply.trim()} onClick={()=>void generate()}>{busy?"Nova is working…":question?"Send details to Nova":drafts?"Generate new suggestions":"Explore my experience with Nova"}</button>:<div className="feedback"><b>Nova is not connected in this session.</b><p>You can still complete this activity by writing your own bullet. AI assistance requires a signed-in, online Level Up session.</p></div>}
+    {message&&<div className="feedback" role="status">{message}</div>}
+    {drafts&&<div className="translator-options"><h3>2. Choose a suggested résumé bullet</h3><p>Both versions describe the same experience. Pick the wording that best reflects what you actually did.</p>{([["Direct approach",drafts.clearDirect],["Skills-focused approach",drafts.skillsForward]] as const).map(([label,value])=><button key={label} type="button" className="translator-option" aria-pressed={bullet===value} onClick={()=>selectBullet(value)}><b>{label}</b><span>{value}</span><small>{bullet===value?"✓ Selected":"Select this version"}</small></button>)}</div>}
+    {!manual&&!drafts&&<button type="button" disabled={busy} onClick={()=>{setManual(true);setConfirmed(false)}}>Write my own bullet instead</button>}
+    {(manual||drafts||!!a.bullet)&&<div className="draft"><h3>3. Review your résumé bullet</h3>{manual&&<p>Write one sentence using an action verb, your actual contribution, and a skill or result only when supported. For example: “Organized donated supplies and prepared materials for a school fundraiser.” This is an example, not an AI-generated suggestion for your experience.</p>}<label>Your editable résumé bullet<textarea maxLength={600} rows={3} disabled={busy} value={bullet} onChange={e=>selectBullet(e.target.value)}/></label><label className="translator-confirm"><input type="checkbox" disabled={busy} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>I confirm this wording accurately describes my own experience.</label><button type="button" className="primary" disabled={busy||!story.trim()||!bullet.trim()||!confirmed} onClick={()=>save({task:story.trim(),result:details.trim(),bullet:bullet.trim()})}>{already?"Save revised résumé bullet":"Save my résumé bullet · 125 XP"}</button></div>}
+  </div>
 }
 function slug(x:string){return x.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")}
 function modalTitle(k:string){if(k.startsWith("source:"))return k.slice(7)+" Experience";if(k.startsWith("skill:"))return "Transferable Skill";if(k.startsWith("tip:"))return "Résumé Quest Tip";return ({translator:"Experience Translator",email:"Professional Email Checkpoint",anatomy:"Résumé Anatomy",recruiter:"Recruiter Perspective — Bonus",keywords:"Keyword Forge",brand:"Digital Presence Check",integrity:"Integrity Crossroads",builder:"Résumé Readiness",reflection:"Resume District Reflection",review:"Resume District Review",help:"Help",access:"Accessibility","skill-tree":"Career Skill Tree"} as Record<string,string>)[k]||"Resume District"}
