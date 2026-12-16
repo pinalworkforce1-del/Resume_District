@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import "./classic.css";
+import ClassicCourse from "./ClassicCourse";
+import { reconcileProgress } from "./progress-reconcile";
 import type { Session } from "@supabase/supabase-js";
 import { authRedirectUrl, supabase, supabaseConfigured } from "@/lib/supabase";
 
@@ -13,7 +16,9 @@ type Answers = {
   keywordTakeaway?:string; digitalTakeaway?:string; integrityTakeaway?:string; emailTakeaway?:string;
   support?:string; lesson?:string; addThisWeek?:string; nextAction?:string;
 };
-type Journey={name:string;scene:number;xp:number;completed:string[];answers:Answers;completionDate:string;playbackRate:number;reducedMotion:boolean;largeText:boolean;mazeXpV1?:boolean};
+type Journey={name:string;scene:number;xp:number;completed:string[];answers:Answers;completionDate:string;playbackRate:number;reducedMotion:boolean;largeText:boolean;mazeXpV1?:boolean;classicState?:Record<string,unknown>};
+const MODE_KEY="level-up-home-world-v1";
+function readClassic(){try{return localStorage.getItem(MODE_KEY)==="alternate"}catch{return false}}
 const STORE_BASE="level-up-resume-district-ux-v4";
 const storeFor=(userId:string)=>`${STORE_BASE}:${userId}`;
 const MODULE_ID="resume-district";
@@ -92,16 +97,57 @@ export default function ResumeDistrict(){
   const [online,setOnline]=useState(()=>navigator.onLine);
   const video=useRef<HTMLVideoElement>(null);
   const scene=j.scene;
+  const [classic,setClassic]=useState(readClassic);
+  useEffect(()=>{const refresh=()=>{setClassic(readClassic());setModal(null)};window.addEventListener("storage",refresh);window.addEventListener("pageshow",refresh);return()=>{window.removeEventListener("storage",refresh);window.removeEventListener("pageshow",refresh)}},[]);
+  function changeMode(next:boolean){if(next===classic)return;video.current?.pause();setModal(null);try{localStorage.setItem(MODE_KEY,next?"alternate":"original")}catch{}setClassic(next)}
   useEffect(()=>{const updateOnline=()=>setOnline(navigator.onLine);window.addEventListener("online",updateOnline);window.addEventListener("offline",updateOnline);return()=>{window.removeEventListener("online",updateOnline);window.removeEventListener("offline",updateOnline)}},[]);
-  useEffect(()=>{if(!authReady||!session)return;const cachedName=(localStorage.getItem(profileNameKey(session.user.id))||"").trim();try{const x=localStorage.getItem(storeFor(session.user.id));if(x){const parsed={...EMPTY,...JSON.parse(x)} as Journey;setJ({...parsed,name:cachedName||parsed.name||""});}else setJ(cachedName?{...EMPTY,name:cachedName}:EMPTY);}catch{setJ(cachedName?{...EMPTY,name:cachedName}:EMPTY)}setProfileName(cachedName);setReady(true)},[authReady,session?.user.id]);
-  useEffect(()=>{if(ready&&session){localStorage.setItem(storeFor(session.user.id),JSON.stringify(j));(window as any).LevelUpOfflineProgress?.save(MODULE_ID,j,{xp:j.xp,isComplete:j.completed.includes("reflection"),completedAt:j.completionDate||null})}},[j,ready,session?.user.id]);
+  // Hydrate before enabling writes; on a failed read retain device state but never overwrite cloud.
+  const [hydratedUser,setHydratedUser]=useState<string|null>(null);
+  const [cloudReadUser,setCloudReadUser]=useState<string|null>(null);
+  const userId=session?.user.id;
+  const hydrated=ready&&!!userId&&hydratedUser===userId;
+  useEffect(()=>{
+    if(!authReady||!userId)return;
+    let active=true;
+    setReady(false);setCloudReadUser(null);setHydratedUser(null);
+    let local:Journey={...EMPTY};
+    let cachedName="";
+    try{cachedName=(localStorage.getItem(profileNameKey(userId))||"").trim();const raw=localStorage.getItem(storeFor(userId));if(raw)local={...EMPTY,...JSON.parse(raw)};}catch{}
+    local={...local,name:cachedName||local.name};
+    const finish=(chosen:Journey,canonical:string,cloudOK:boolean)=>{
+      if(!active)return;
+      setJ({...chosen,name:canonical||chosen.name});setProfileName(canonical||cachedName);
+      setHydratedUser(userId);setCloudReadUser(cloudOK?userId:null);setSync(cloudOK?"saved":"error");setReady(true);
+    };
+    if(!supabase){finish(local,cachedName,false);return}
+    Promise.all([supabase.from("module_progress").select("journey_state").eq("user_id",userId).eq("module_id",MODULE_ID).maybeSingle(),supabase.from("profiles").select("display_name").eq("user_id",userId).maybeSingle()]).then(([progress,profile])=>{
+      if(!active)return;
+      if(progress.error||profile.error){finish(local,cachedName,false);return}
+      const canonical=(profile.data?.display_name||"").trim();
+      if(canonical){try{localStorage.setItem(profileNameKey(userId),canonical)}catch{}}
+      const raw=progress.data?.journey_state;
+      if(raw){
+        const remote={...EMPTY,...raw} as Journey;
+        const resolution=reconcileProgress(local,remote);
+        finish(resolution.chosen,canonical,resolution.safe);
+      }else finish(local,canonical,true);
+    }).catch(()=>finish(local,cachedName,false));
+    return()=>{active=false};
+  },[authReady,userId]);
+  useEffect(()=>{
+    if(!hydrated||!session)return;
+    localStorage.setItem(storeFor(session.user.id),JSON.stringify(j));
+    // Do not put an unverified/conflicting snapshot into the shared offline upload queue.
+    if(cloudReadUser!==session.user.id)return;
+    (window as any).LevelUpOfflineProgress?.save(MODULE_ID,j,{xp:j.xp,isComplete:j.completed.includes("reflection"),completedAt:j.completionDate||null});
+  },[j,hydrated,session?.user.id,cloudReadUser]);
   useEffect(()=>{if(!supabase){setAuthReady(true);return}let active=true;const timer=window.setTimeout(()=>{if(active)setAuthReady(true)},2500);supabase.auth.getSession().then(({data})=>{if(!active)return;window.clearTimeout(timer);setSession(data.session);setAuthReady(true)}).catch(()=>{if(active)setAuthReady(true)});const {data}=supabase.auth.onAuthStateChange((_event,next)=>{setSession(next);setAuthReady(true)});return()=>{active=false;window.clearTimeout(timer);data.subscription.unsubscribe()}},[]);
-  useEffect(()=>{if(!session||!supabase)return;Promise.all([supabase.from("module_progress").select("journey_state").eq("user_id",session.user.id).eq("module_id",MODULE_ID).maybeSingle(),supabase.from("profiles").select("display_name").eq("user_id",session.user.id).maybeSingle()]).then(([progress,profile])=>{if(progress.error||profile.error){setSync("error");return}const canonical=(profile.data?.display_name||"").trim();if(canonical)localStorage.setItem(profileNameKey(session.user.id),canonical);setProfileName(canonical||profileName);if(progress.data?.journey_state){const remote={...EMPTY,...progress.data.journey_state} as Journey;setJ(local=>{const chosen=remote.completed.length>local.completed.length||remote.xp>local.xp?remote:local;return canonical?{...chosen,name:canonical}:chosen})}else if(canonical)setJ(local=>({...local,name:canonical}));setSync("saved")})},[session?.user.id]);
-  useEffect(()=>{if(!ready||j.mazeXpV1)return;const legacyTips=tipNames.filter(t=>j.completed.includes("tip-"+slug(t))).length;setJ(v=>({...v,xp:v.xp+(legacyTips*25),mazeXpV1:true}));},[ready,j.mazeXpV1]);
-  useEffect(()=>{if(!session||!supabase||!ready)return;setSync("saving");const timer=setTimeout(async()=>{const done=j.completed.includes("reflection");const {error}=await supabase!.from("module_progress").upsert({user_id:session.user.id,module_id:MODULE_ID,journey_state:j,xp:j.xp,is_complete:done,completed_at:j.completionDate||null},{onConflict:"user_id,module_id"});if(!error)(window as any).LevelUpOfflineProgress?.markSynced(MODULE_ID);setSync(error?"error":"saved")},800);return()=>clearTimeout(timer)},[j,session?.user.id,ready]);
-  useEffect(()=>{video.current?.pause();setPlaying(false);setStarted(false);setInteractionReady(scene>=13);video.current?.load();},[scene]);
+  // Cloud hydration is handled above before persistence.
+  useEffect(()=>{if(!hydrated||j.mazeXpV1)return;const legacyTips=tipNames.filter(t=>j.completed.includes("tip-"+slug(t))).length;setJ(v=>({...v,xp:v.xp+(legacyTips*25),mazeXpV1:true}));},[hydrated,j.mazeXpV1]);
+  useEffect(()=>{if(!session||!supabase||!hydrated||cloudReadUser!==session.user.id)return;setSync("saving");const timer=setTimeout(async()=>{const done=j.completed.includes("reflection");const {error}=await supabase!.from("module_progress").upsert({user_id:session.user.id,module_id:MODULE_ID,journey_state:j,xp:j.xp,is_complete:done,completed_at:j.completionDate||null},{onConflict:"user_id,module_id"});if(!error)(window as any).LevelUpOfflineProgress?.markSynced(MODULE_ID);setSync(error?"error":"saved")},800);return()=>clearTimeout(timer)},[j,session?.user.id,hydrated,cloudReadUser]);
+  useEffect(()=>{video.current?.pause();setPlaying(false);setStarted(false);setInteractionReady(scene>=13);video.current?.load();},[scene,classic]);
   useEffect(()=>{if(video.current)video.current.playbackRate=j.playbackRate||1},[j.playbackRate,scene]);
-  useEffect(()=>{if(!video.current||scene>=13)return;const t=setTimeout(()=>video.current?.play().catch(()=>{}),220);return()=>clearTimeout(t)},[scene]);
+  useEffect(()=>{if(classic||!video.current||scene>=13)return;const t=setTimeout(()=>video.current?.play().catch(()=>{}),220);return()=>clearTimeout(t)},[scene,classic]);
   const required=useMemo(()=>["experience-source","translator","anatomy","keywords","brand","integrity","builder","reflection"],[]);
   const resumeComplete=j.completed.includes("reflection");
   function update(p:Partial<Journey>){setJ(v=>({...v,...p}))}
@@ -114,7 +160,7 @@ export default function ResumeDistrict(){
   function restart(){if(confirm("Restart Resume District and clear this test progress?"))setJ({...EMPTY,name:j.name})}
   async function magic(){if(!supabase||!email.trim())return;const {error}=await supabase.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:authRedirectUrl()}});if(!error)setSent(true)}
   async function beginWithName(name:string){update({name});if(session&&supabase&&!profileName){const {error}=await supabase.from("profiles").upsert({user_id:session.user.id,display_name:name},{onConflict:"user_id",ignoreDuplicates:true});if(!error)setProfileName(name)}}
-  if(!ready||!authReady)return <main className="loading">Loading Resume District…</main>;
+  if(!authReady||(session&&!hydrated))return <main className="loading">Loading Resume District…</main>;
   if(supabaseConfigured&&!session)return <main className="welcome auth"><section><div className="brand"><b>LU</b><span>LEVEL UP<small>RESUME DISTRICT</small></span></div><p className="kicker">YOUR NEXT DISTRICT IS OPEN</p><h1>Sign in to continue</h1><p>Your Level Up account saves your progress across devices.</p>{sent?<div className="feedback"><b>Check your email</b><p>Use the secure link to return to Resume District.</p></div>:<><label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} onKeyDown={e=>e.key==="Enter"&&magic()}/></label><button className="primary" onClick={magic}>Email my sign-in link</button></>}</section></main>;
   if(!j.name)return <main className="welcome"><section><div className="brand"><b>LU</b><span>LEVEL UP<small>RESUME DISTRICT</small></span></div><p className="kicker">INTERVIEW UNLOCKED • EPISODE 1</p><h1>Show what you can do.</h1><p>Turn work, school, caregiving, service, and life experience into résumé-ready evidence.</p><label>What should we call you?<input autoFocus onKeyDown={e=>{const n=(e.target as HTMLInputElement).value.trim();if(e.key==="Enter"&&n)void beginWithName(n)}}/></label><p className="hint">Enter your name and press Enter to begin.</p></section></main>;
   const num=String(scene+1).padStart(2,"0");
@@ -126,11 +172,24 @@ export default function ResumeDistrict(){
   const skillDone=skillLessons.filter(s=>j.completed.includes("skill-"+s[0])).length;
   const tipDone=tipNames.filter(t=>j.completed.includes("tip-"+slug(t))).length;
   const bonusUnlocked=j.completed.includes("anatomy")&&tipDone>=3;
+  const modeSelector=<div className="rd-mode" role="group" aria-label="Learning environment"><button type="button" aria-pressed={!classic} onClick={()=>changeMode(false)}>Immersive</button><button type="button" aria-pressed={classic} onClick={()=>changeMode(true)}>Classic</button></div>;
+  if(classic){
+    // Preserve the Immersive story cursor; Classic owns only its lesson cursor.
+    if(session&&!j.mazeXpV1)return <main className="loading">Preparing your saved progress…</main>;
+    return <main style={{height:"100dvh",display:"flex",flexDirection:"column",overflow:"hidden",background:"#edf2f7"}}>
+      <header style={{display:"flex",gap:12,alignItems:"center",justifyContent:"space-between",minHeight:64,padding:"8px 16px",background:"#102638",color:"white",flexWrap:"wrap"}}>
+        {modeSelector}<span role="status" style={{fontSize:13}}>{!supabaseConfigured?"Integration test · device only":sync==="error"?"Device saved · cloud paused":sync==="saving"?"Saving…":sync==="saved"?"Saved to Level Up":"Local"}</span>
+        <a style={{color:"#a9e2d9",fontSize:13}} href={PORTAL+"?from=resume-district"}>← Opportunity City</a>
+      </header>
+      <ClassicCourse key={userId||"preview"} journey={j} apply={setJ} sync={sync} preview={!supabaseConfigured}/>
+    </main>
+  }
   return <main className={`app ${j.largeText?"large-text":""} ${j.reducedMotion?"reduce-motion":""}`}>
     <header className="topbar">
       <div className="brand"><b>LU</b><span>LEVEL UP<small>RESUME DISTRICT</small></span></div>
       <div className="hud"><span>{titles[scene]}</span><div><i style={{width:`${Math.min((visibleScene/visibleSceneCount)*100,100)}%`}}/></div><small>{preview?"DISTRICT PREVIEW":bonus?"BONUS SCENE":`SCENE ${visibleScene} OF ${visibleSceneCount}`}</small><strong>{j.xp} XP</strong></div>
       <div className="controls">
+        {modeSelector}
         <button className="utility-button city-return" onClick={()=>window.location.assign(PORTAL+"?from=resume-district")} aria-label="Back to Opportunity City" title="Back to Opportunity City"><span aria-hidden="true">←</span><b>Opportunity City</b></button>
         <span className={`sync sync-labeled ${sync}`} title={sync==="saved"?"Progress saved to Level Up":sync==="saving"?"Saving progress":sync==="error"?"Cloud save paused — progress remains on this device":"Progress saved on this device"}><span aria-hidden="true">{sync==="error"?"☁̸":"☁"}</span><b>{sync==="saving"?"Saving":sync==="error"?"Device saved":sync==="saved"?"Saved":"Local"}</b></span>
         <button className="scene-source-control" onClick={preview?()=>update({scene:1}):previous} disabled={scene===0} aria-label={preview?"Back to district map":"Previous scene"}>←</button>
@@ -229,11 +288,12 @@ function renderModal(kind:string,j:Journey,answer:(p:Partial<Answers>)=>void,com
       <p className="source-integrity-note">Exploring every option helps you notice what fits. If it does not fit your experience, choose No and move on—no example is required.</p>
     </>
   }
-  if(kind.startsWith("skill:")){const id=kind.slice(6),s=skillLessons.find(x=>x[0]===id)!,reflection=a.skillReflections?.[id]||"";return <><div className="micro"><h3>{s[1]} in action</h3><p>{s[2]}</p><h3>Why employers value it</h3><p>{s[3]}</p></div><Field label="Where have you already used this skill?" value={reflection} onChange={v=>answer({skillReflections:{...(a.skillReflections||{}),[id]:v}})} placeholder="A short example from work, school, home, or your community"/><button className="primary" disabled={!reflection.trim()} onClick={()=>{complete("skill-"+id,25);close()}}>Skill explored • 25 XP</button></>}
-  if(kind==="translator"){const bullet=buildBullet(a);return <><p>Describe only what really happened. We will shape your words without inventing accomplishments.</p><Field label="What did you actually do?" value={a.task} onChange={v=>answer({task:v})} placeholder="Example: organized appointments and transportation"/><Choices label="Choose a strong opening action" items={["Coordinated","Organized","Supported","Created","Resolved","Maintained","Trained","Assisted"]} value={a.action} onChange={v=>answer({action:v})}/><Field label="What skill did that demonstrate?" value={a.skill} onChange={v=>answer({skill:v})} placeholder="planning, communication, teamwork…"/><Field label="What changed or was accomplished? (optional)" value={a.result} onChange={v=>answer({result:v})}/><div className="draft"><b>Your editable résumé bullet</b><textarea value={a.bullet??bullet} onChange={e=>answer({bullet:e.target.value})}/></div><button className="primary" disabled={!a.task||!a.action} onClick={()=>{answer({bullet:a.bullet||bullet});complete("translator",125);close()}}>Save résumé bullet • 125 XP</button></>}
+  if(kind.startsWith("skill:")){const id=kind.slice(6),s=skillLessons.find(x=>x[0]===id)!,reflection=a.skillReflections?.[id]||"";return <><div className="micro"><h3>{s[1]} in action</h3><p>{s[2]}</p><h3>Why employers value it</h3><p>{s[3]}</p></div><p>Have you used this skill?</p><button type="button" aria-pressed={reflection!=="Not used yet"} onClick={()=>answer({skillReflections:{...(a.skillReflections||{}),[id]:reflection==="Not used yet"?"":reflection}})}>Yes — I have used this skill</button><button type="button" aria-pressed={reflection==="Not used yet"} onClick={()=>answer({skillReflections:{...(a.skillReflections||{}),[id]:"Not used yet"}})}>No — I have not used this skill yet</button>{reflection!=="Not used yet"&&<Field label="Where have you used this skill?" value={reflection} onChange={v=>answer({skillReflections:{...(a.skillReflections||{}),[id]:v}})} placeholder="A short example from work, school, home, or your community"/>}<button className="primary" disabled={!reflection.trim()} onClick={()=>{complete("skill-"+id,25);close()}}>Skill explored • 25 XP</button></>}
+  if(kind==="translator")return <ExperienceTranslator answers={a} already={j.completed.includes("translator")} save={p=>{answer(p);complete("translator",125);close()}}/>;
+  if(kind==="ats")return <ATSActivity completed={j.completed} complete={complete} close={close}/>;
   if(kind.startsWith("tip:")){const t=kind.slice(4),copy:Record<string,string>={"Too Long":"Keep the most relevant evidence easy to scan. More words do not always mean more value.","No Focus":"Aim the résumé at a target role. Relevant evidence helps a recruiter understand your fit quickly.","Unprofessional":"Use consistent formatting, an appropriate email address, and language you would confidently discuss in an interview.","Confusing Templates":"Simple structure helps recruiters—and applicant tracking systems—find your skills and experience.","ATS Scanner":"Applicant tracking systems often look for readable structure and relevant terms from the posting.","ATS Approved":"Clear headings, standard fonts, and truthful job-relevant keywords are safer than decorative complexity.","Right Path":"Choose clarity, evidence, relevance, and honesty at every step.","Résumé Quest Tip":"A strong résumé earns the next conversation. It does not need to tell your whole life story."};return <><div className="micro"><h3>{t}</h3><p>{copy[t]}</p></div><button className="primary" onClick={close}>Got it</button></>}
   if(kind==="email")return <EmailCheckpoint done={()=>{answer({emailTakeaway:"Use a recognizable, name-based email address without jokes, provocative language, or distracting numbers."});complete("email",75);close()}}/>;
-  if(kind==="anatomy")return <><p>Open each section to learn its job.</p><div className="flip-grid">{[["Contact","Name, phone, professional email, and location—not a full street address."],["Summary","A targeted snapshot of the value you offer."],["Skills","Relevant, honest skills that appear in the target posting."],["Experience","Evidence of what you did and the value it created."],["Education","School, credentials, training, and relevant certifications."]].map(x=><details key={x[0]}><summary>{x[0]}<small>Flip to explore</small></summary><p>{x[1]}</p></details>)}</div><button className="primary" onClick={()=>{complete("anatomy",50);close()}}>Résumé anatomy explored</button></>;
+  if(kind==="anatomy")return <AnatomyActivity already={j.completed.includes("anatomy")} finish={()=>{complete("anatomy",50);close()}}/>;
   if(kind==="recruiter")return <Recruiter j={j} answer={answer} complete={complete} close={close}/>;
   if(kind==="keywords")return <Challenge prompt="A posting asks for customer service, accurate records, and teamwork. Which bullet is better tailored?" options={["Helped customers and did other tasks.","Assisted customers, maintained accurate order records, and coordinated with teammates during busy shifts."]} correct={1} explain="The second bullet uses relevant language and concrete evidence without making unsupported claims." done={()=>{answer({keywordTakeaway:"Use truthful keywords from the posting and prove them with specific evidence."});complete("keywords",75);close()}}/>;
   if(kind==="brand")return <Challenge prompt="Before applying, what is the strongest next step?" options={["Delete every account immediately.","Review public content, privacy settings, username, and profile information.","Assume employers never search online."]} correct={1} explain="A thoughtful review protects privacy and supports the professional story you want to tell." done={()=>{answer({digitalTakeaway:"Review public content, privacy settings, usernames, and profile information before applying."});complete("brand",50);close()}}/>;
@@ -252,6 +312,74 @@ function Recruiter({j,answer,complete,close}:{j:Journey;answer:(p:Partial<Answer
 }
 function Challenge({prompt,options,correct,explain,done}:{prompt:string;options:string[];correct:number;explain:string;done:()=>void}){const [pick,setPick]=useState<number|null>(null);return <><h3>{prompt}</h3><div className="challenge">{options.map((x,i)=><button className={pick===i?(i===correct?"right":"wrong"):""} onClick={()=>setPick(i)} key={x}>{x}</button>)}</div>{pick!==null&&<div className="feedback"><b>{pick===correct?"Strong choice":"Look again"}</b><p>{explain}</p></div>}<button className="primary" disabled={pick!==correct} onClick={done}>Save and continue</button></>}
 function Review({j}:{j:Journey}){const a=j.answers;const explored=sourceOrder.map(s=>{const r=a.experienceResponses?.[s],fit=a.experienceFit?.[s];if(fit==="not-me")return `${s}: explored — not part of my experience`;return r?.note?`${s}: ${r.skills.join(", ")} — ${r.note}`:""}).filter(Boolean).join(" | ");const skillUses=skillLessons.map(s=>a.skillReflections?.[s[0]]?`${s[1]}: ${a.skillReflections[s[0]]}`:"").filter(Boolean).join(" | ");const rows=[["Experience explored",explored||"Not yet captured"],["Skills in my life",skillUses||"Not yet captured"],["Résumé bullet",a.bullet||"Not yet captured"],["Professional email",a.emailTakeaway||"Not yet captured"],["Recruiter perspective",a.recruiterTakeaway||"Bonus activity not completed"],["Keyword / ATS takeaway",a.keywordTakeaway||"Not yet captured"],["Digital presence",a.digitalTakeaway||"Not yet captured"],["Integrity",a.integrityTakeaway||"Not yet captured"],["Résumé plan",a.support||"Not yet captured"],["Most useful lesson",a.lesson||"Not yet captured"],["Experience to add",a.addThisWeek||"Not yet captured"],["Next step",a.nextAction||"Not yet captured"]];return <div className="review"><div className="review-head"><div><p className="kicker">RESUME DISTRICT REVIEW</p><h3>{j.name}'s next career-coach conversation</h3></div><strong>{j.xp} XP</strong></div><p className="takeaway">You explored how life experience becomes workplace evidence—and how a clear, honest résumé can earn the next conversation.</p><dl>{rows.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl><section className="coach"><h3>Career coach conversation starter</h3><p>“Which experience gives us the strongest evidence for the role you want next, and how can we tailor that evidence to a real job posting?”</p></section><footer><span>🏅 Resume District completed {j.completionDate?new Date(j.completionDate).toLocaleDateString():""}</span><button className="primary" onClick={()=>window.print()}>Print / Save as PDF</button></footer></div>}
-function buildBullet(a:Answers){if(!a.action||!a.task)return "Choose an action and describe what you did to create a draft.";return `${a.action} ${a.task.trim().replace(/[.]$/,"")}${a.skill?` using ${a.skill}`:""}${a.result?` to ${a.result}`:""}.`}
+type TranslatorDrafts={clearDirect:string;skillsForward:string};
+function ExperienceTranslator({answers:a,already,save}:{answers:Answers;already:boolean;save:(p:Partial<Answers>)=>void}){
+  const [story,setStory]=useState(a.task||"");
+  const [details,setDetails]=useState(a.result||"");
+  const [question,setQuestion]=useState("");
+  const [reply,setReply]=useState("");
+  const [followups,setFollowups]=useState(0);
+  const [drafts,setDrafts]=useState<TranslatorDrafts|null>(null);
+  const [bullet,setBullet]=useState(a.bullet||"");
+  const [confirmed,setConfirmed]=useState(false);
+  const [manual,setManual]=useState(!supabaseConfigured||!navigator.onLine);
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState("");
+  const [online,setOnline]=useState(navigator.onLine);
+  const mounted=useRef(true);
+  const pending=useRef(false);
+  useEffect(()=>{mounted.current=true;const change=()=>setOnline(navigator.onLine);window.addEventListener("online",change);window.addEventListener("offline",change);return()=>{mounted.current=false;window.removeEventListener("online",change);window.removeEventListener("offline",change)}},[]);
+  const canAI=!!supabase&&online;
+  function resetSuggestions(){setQuestion("");setReply("");setFollowups(0);setDrafts(null);setConfirmed(false);setMessage("")}
+  function selectBullet(value:string){setBullet(value);setConfirmed(false)}
+  async function generate(){
+    if(pending.current||!story.trim()||!canAI||!supabase)return;
+    if(question&&!reply.trim())return;
+    const extra=[details.trim(),question?reply.trim():""].filter(Boolean).join("\n");
+    if(question&&reply.trim())setDetails(extra);
+    setQuestion("");setReply("");setDrafts(null);setConfirmed(false);setMessage("");setBusy(true);pending.current=true;
+    try{
+      const {data:auth,error:authError}=await supabase.auth.getSession();
+      if(authError||!auth.session)throw new Error("Sign in to use Nova.");
+      // The existing authenticated resume-ai bullet mode performs a structured generation and an integrity check.
+      const {data,error}=await supabase.functions.invoke("resume-ai",{body:{mode:"bullet",evidence:{story:story.trim(),context:extra,skill:"",targetRole:"",occupationCode:""}}});
+      if(!mounted.current)return;
+      if(error||!data)throw new Error("Nova is temporarily unavailable.");
+      if(data.integrityFailed){setMessage("Nova could not verify the wording against your experience. Add a specific detail or write your own bullet.");return}
+      if(data.needsClarification){
+        if(followups>=2){setMessage("Nova needs more specific evidence. Add details about your own actions, or finish using the manual option.");return}
+        setFollowups(n=>n+1);
+        setQuestion(typeof data.question==="string"&&data.question.trim()?data.question.slice(0,260):"What were you personally responsible for doing?");
+        return;
+      }
+      if(typeof data.clearDirect!=="string"||!data.clearDirect.trim()||typeof data.skillsForward!=="string"||!data.skillsForward.trim())throw new Error("Nova did not return two usable drafts.");
+      setDrafts({clearDirect:data.clearDirect.trim(),skillsForward:data.skillsForward.trim()});setManual(false);
+    }catch{
+      if(mounted.current)setMessage("Nova could not generate suggestions right now. Your experience is still here. Try again or write your own bullet.");
+    }finally{pending.current=false;if(mounted.current)setBusy(false)}
+  }
+  return <div className="translator-nova">
+    <p>Everyday experiences can show workplace skills. Describe something you actually did; you don't need to know résumé language yet.</p>
+    <label>1. Tell us about something you've done.<textarea maxLength={2200} rows={3} disabled={busy} value={story} onChange={e=>{setStory(e.target.value);resetSuggestions()}} placeholder="For example, I built a model airplane or helped organize a school fundraiser."/></label>
+    <label>Any additional details or results? (optional)<textarea maxLength={900} rows={2} disabled={busy} value={details} onChange={e=>{setDetails(e.target.value);resetSuggestions()}} placeholder="What did you personally do? How did you do it? What happened?"/></label>
+    {question&&<div className="micro"><h3>Nova has a follow-up question</h3><p>{question}</p><label>Your response<textarea rows={2} maxLength={Math.max(0,900-details.length-1)} disabled={busy} value={reply} onChange={e=>setReply(e.target.value)}/></label></div>}
+    {canAI?<button type="button" className="primary" disabled={busy||!story.trim()||!!question&&!reply.trim()} onClick={()=>void generate()}>{busy?"Nova is working…":question?"Send details to Nova":drafts?"Generate new suggestions":"Explore my experience with Nova"}</button>:<div className="feedback"><b>Nova is not connected in this session.</b><p>You can still complete this activity by writing your own bullet. AI assistance requires a signed-in, online Level Up session.</p></div>}
+    {message&&<div className="feedback" role="status">{message}</div>}
+    {drafts&&<div className="translator-options"><h3>2. Choose a suggested résumé bullet</h3><p>Both versions describe the same experience. Pick the wording that best reflects what you actually did.</p>{([["Direct approach",drafts.clearDirect],["Skills-focused approach",drafts.skillsForward]] as const).map(([label,value])=><button key={label} type="button" className="translator-option" aria-pressed={bullet===value} onClick={()=>selectBullet(value)}><b>{label}</b><span>{value}</span><small>{bullet===value?"✓ Selected":"Select this version"}</small></button>)}</div>}
+    {!manual&&!drafts&&<button type="button" disabled={busy} onClick={()=>{setManual(true);setConfirmed(false)}}>Write my own bullet instead</button>}
+    {(manual||drafts||!!a.bullet)&&<div className="draft"><h3>3. Review your résumé bullet</h3>{manual&&<p>Write one sentence using an action verb, your actual contribution, and a skill or result only when supported. For example: “Organized donated supplies and prepared materials for a school fundraiser.” This is an example, not an AI-generated suggestion for your experience.</p>}<label>Your editable résumé bullet<textarea maxLength={600} rows={3} disabled={busy} value={bullet} onChange={e=>selectBullet(e.target.value)}/></label><label className="translator-confirm"><input type="checkbox" disabled={busy} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>I confirm this wording accurately describes my own experience.</label><button type="button" className="primary" disabled={busy||!story.trim()||!bullet.trim()||!confirmed} onClick={()=>save({task:story.trim(),result:details.trim(),bullet:bullet.trim()})}>{already?"Save revised résumé bullet":"Save my résumé bullet · 125 XP"}</button></div>}
+  </div>
+}
 function slug(x:string){return x.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")}
 function modalTitle(k:string){if(k.startsWith("source:"))return k.slice(7)+" Experience";if(k.startsWith("skill:"))return "Transferable Skill";if(k.startsWith("tip:"))return "Résumé Quest Tip";return ({translator:"Experience Translator",email:"Professional Email Checkpoint",anatomy:"Résumé Anatomy",recruiter:"Recruiter Perspective — Bonus",keywords:"Keyword Forge",brand:"Digital Presence Check",integrity:"Integrity Crossroads",builder:"Résumé Readiness",reflection:"Resume District Reflection",review:"Resume District Review",help:"Help",access:"Accessibility","skill-tree":"Career Skill Tree"} as Record<string,string>)[k]||"Resume District"}
+
+const anatomySections=[["Contact","Name, phone, professional email and location—not a full street address.","Jordan Rivera · Phoenix, AZ · jordan@example.com · 555-0100"],["Summary","A targeted snapshot of the value you offer.","Dependable entry-level candidate with experience supporting community projects and coordinating team tasks."],["Skills","Relevant, honest skills that appear in the target posting.","Teamwork · Organization · Communication"],["Experience","Evidence of what you did and the value it created.","Community volunteer — Organized donated supplies and worked with volunteers to prepare distribution tables."],["Education","School, credentials, training and relevant certifications.","High School Diploma · Example High School"]] as const;
+function AnatomyActivity({already,finish}:{already:boolean;finish:()=>void}){
+ const [seen,setSeen]=useState<string[]>([]);const [active,setActive]=useState("");
+ return <><p>Select each section to see where it belongs and why employers need it.</p><div className="rd-anatomy"><div>{anatomySections.map(([name,desc])=><div key={name}><button type="button" aria-pressed={active===name} onClick={()=>{setActive(name);setSeen(v=>v.includes(name)?v:[...v,name])}}>{seen.includes(name)?"✓ ":""}{name}</button>{active===name&&<p>{desc}</p>}</div>)}</div><div className="rd-paper" aria-label="Fictional sample résumé">{anatomySections.map(([name,,example])=><section key={name} data-active={active===name}><h3>{name}</h3><p>{example}</p></section>)}</div></div><p>{seen.length} of 5 sections explored</p><button className="primary" disabled={!already&&seen.length!==5} onClick={finish}>{already?"Close review":"Complete résumé anatomy · 50 XP"}</button></>
+}
+function ATSActivity({completed,complete,close}:{completed:string[];complete:(id:string,xp:number)=>void;close:()=>void}){
+ const [seen,setSeen]=useState<string[]>([]);const ids=["tip-ats-scanner","tip-ats-approved"];const ready=ids.every(id=>completed.includes(id)||seen.includes(id));
+ return <><p>Applicant tracking systems vary. Clear, truthful, readable information helps employers find relevant evidence.</p><div className="rd-ats"><section><h3>How ATS works</h3><p>Software may parse résumé text and help recruiters locate qualifications. Use relevant terms honestly.</p><button onClick={()=>setSeen(v=>v.includes(ids[0])?v:[...v,ids[0]])}>{seen.includes(ids[0])||completed.includes(ids[0])?"✓ Reviewed":"Mark reviewed"}</button></section><section><h3>Formatting best practices</h3><p>Use standard headings, a simple single-column layout, readable fonts and the requested file type. Avoid image-only résumés, decorative tables and important details in headers or footers.</p><button onClick={()=>setSeen(v=>v.includes(ids[1])?v:[...v,ids[1]])}>{seen.includes(ids[1])||completed.includes(ids[1])?"✓ Reviewed":"Mark reviewed"}</button></section></div><div className="rd-ats"><section className="rd-paper"><h3>Recommended</h3><p>Jordan Rivera</p><hr/><h3>Experience</h3><p>Organized donated supplies.</p><h3>Skills</h3><p>Teamwork · Planning</p></section><section className="rd-paper"><h3>Avoid unnecessary complexity</h3><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:5}}><div style={{background:"#e0b8cf",padding:8}}>Photo<br/>Icons<br/>Ratings ★★★</div><div style={{background:"#dbe1f3",padding:8}}>Text boxes<br/>Decorative headings<br/>Split content</div></div></section></div><button className="primary" disabled={!ready} onClick={()=>{ids.forEach(id=>complete(id,25));close()}}>Complete both sections</button></>
+}
+
