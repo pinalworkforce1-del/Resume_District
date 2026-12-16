@@ -1,0 +1,36 @@
+name: Validate R2 Classic Integration
+on:
+  push:
+    branches: [classic-r2-production-integration]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node --experimental-strip-types --test scripts/test-classic-progress.mjs
+      - name: Isolated build without production credentials
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: ''
+          VITE_SUPABASE_ANON_KEY: ''
+      - run: test -s dist/classic-course.html
+      - run: npm install --no-save playwright@1.55.0
+      - run: npx playwright install --with-deps chromium
+      - name: Start synthetic preview
+        run: |
+          nohup npx vite preview --host 127.0.0.1 --port 4173 >/tmp/classic-preview.log 2>&1 &
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:4173/Resume_District/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - run: node scripts/smoke-r2-classic.mjs

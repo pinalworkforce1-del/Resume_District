@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./classic.css";
+import ClassicCourse from "./ClassicCourse";
 import { reconcileProgress } from "./progress-reconcile";
 import type { Session } from "@supabase/supabase-js";
 import { authRedirectUrl, supabase, supabaseConfigured } from "@/lib/supabase";
@@ -15,23 +16,9 @@ type Answers = {
   keywordTakeaway?:string; digitalTakeaway?:string; integrityTakeaway?:string; emailTakeaway?:string;
   support?:string; lesson?:string; addThisWeek?:string; nextAction?:string;
 };
-type Journey={name:string;scene:number;xp:number;completed:string[];answers:Answers;completionDate:string;playbackRate:number;reducedMotion:boolean;largeText:boolean;mazeXpV1?:boolean};
+type Journey={name:string;scene:number;xp:number;completed:string[];answers:Answers;completionDate:string;playbackRate:number;reducedMotion:boolean;largeText:boolean;mazeXpV1?:boolean;classicState?:Record<string,unknown>};
 const MODE_KEY="level-up-home-world-v1";
 function readClassic(){try{return localStorage.getItem(MODE_KEY)==="alternate"}catch{return false}}
-const CLASSIC_PAGES=[
-[0,"Show what you can do","Turn work, school, caregiving, service, and life experience into résumé-ready evidence. Recognize transferable skills, present your experience clearly, tailor a résumé to a job posting, and prepare for an employer conversation.","intro"],
-[2,"Your experience counts","You do not need a previous job to have experience worth sharing. Explore each source and decide whether it fits your own experience. Either honest response earns equal XP.","experienceHero"],
-[3,"Transferable skills","Recognize abilities you can use in different situations and workplaces, then turn a real experience into résumé evidence.","skillsHero"],
-[4,"Professional email","Use a recognizable, name-based address so employers can focus on your qualifications.",""],
-[5,"Build a clear résumé","A strong résumé is clear, focused, readable, relevant to the role, and honest. Its sections help employers and applicant tracking systems locate important information.",""],
-[6,"Recruiter perspective","Explore how recruiters compare résumés for readability, relevant evidence and fit.","recruiterHero"],
-[7,"Keywords and job descriptions","Identify relevant qualifications in a posting. Use truthful keywords and specific evidence rather than simply listing words.",""],
-[8,"Digital presence","Review public content, usernames, profile information and privacy settings to present yourself intentionally.","digitalHero"],
-[9,"Résumé integrity","Describe your actual contributions in language you can explain in an interview. Never invent titles or accomplishments.",""],
-[10,"Your résumé plan","Use your evidence to plan a résumé and decide what support would help you next.","planHero"],
-[12,"Reflection and next steps","Reflect on your skills, experience and next action.","reflectionHero"]
-] as const;
-const CLASSIC_TIPS:Record<string,string>={"Too Long":"Keep your résumé concise","No Focus":"Focus on the target job","Unprofessional":"Present yourself professionally","Confusing Templates":"Choose a readable layout","Right Path":"Building an effective résumé","Résumé Quest Tip":"The purpose of a résumé"};
 const STORE_BASE="level-up-resume-district-ux-v4";
 const storeFor=(userId:string)=>`${STORE_BASE}:${userId}`;
 const MODULE_ID="resume-district";
@@ -112,7 +99,7 @@ export default function ResumeDistrict(){
   const scene=j.scene;
   const [classic,setClassic]=useState(readClassic);
   useEffect(()=>{const refresh=()=>{setClassic(readClassic());setModal(null)};window.addEventListener("storage",refresh);window.addEventListener("pageshow",refresh);return()=>{window.removeEventListener("storage",refresh);window.removeEventListener("pageshow",refresh)}},[]);
-  function changeMode(next:boolean){if(next===classic)return;video.current?.pause();setModal(null);if(!next&&scene===4)setJ(v=>({...v,scene:8}));try{localStorage.setItem(MODE_KEY,next?"alternate":"original")}catch{}setClassic(next)}
+  function changeMode(next:boolean){if(next===classic)return;video.current?.pause();setModal(null);try{localStorage.setItem(MODE_KEY,next?"alternate":"original")}catch{}setClassic(next)}
   useEffect(()=>{const updateOnline=()=>setOnline(navigator.onLine);window.addEventListener("online",updateOnline);window.addEventListener("offline",updateOnline);return()=>{window.removeEventListener("online",updateOnline);window.removeEventListener("offline",updateOnline)}},[]);
   // Hydrate before enabling writes; on a failed read retain device state but never overwrite cloud.
   const [hydratedUser,setHydratedUser]=useState<string|null>(null);
@@ -187,32 +174,14 @@ export default function ResumeDistrict(){
   const bonusUnlocked=j.completed.includes("anatomy")&&tipDone>=3;
   const modeSelector=<div className="rd-mode" role="group" aria-label="Learning environment"><button type="button" aria-pressed={!classic} onClick={()=>changeMode(false)}>Immersive</button><button type="button" aria-pressed={classic} onClick={()=>changeMode(true)}>Classic</button></div>;
   if(classic){
-    const pages=CLASSIC_PAGES.filter(p=>p[0]!==6||bonusUnlocked||j.completed.includes("recruiter-bonus"));
-    const displayScene=scene===1?0:scene===11||scene>=13?12:scene===6&&!pages.some(p=>p[0]===6)?5:scene;
-    const page=pages.find(p=>p[0]===displayScene)||pages[0];
-    const idx=pages.findIndex(p=>p[0]===page[0]);
-    const done=(id:string)=>j.completed.includes(id);
-    const open=(id:string)=>setModal(id);
-    const sectionIds:Record<number,string[]>={2:sourceOrder.map(x=>"source-"+slug(x)),3:[...skillLessons.map(x=>"skill-"+x[0]),"translator"],4:["email"],5:["anatomy",...tipNames.map(x=>"tip-"+slug(x))],6:["recruiter-bonus"],7:["keywords"],8:["brand"],9:["integrity"],10:["builder"],12:["reflection"]};
-    const activity=(title:string,copy:string,id:string,points:number,action=()=>open(id),art?:string)=><button type="button" className={"rd-card"+(done(id)?" rd-done":"")} onClick={action}>{art&&<img className="rd-activity-art" loading="lazy" src={`assets/resume/classic/${art}.webp`} alt=""/>}<small className="rd-activity-label">{done(id)?"✓ Completed":"PUT IT INTO PRACTICE"}</small><strong>{title}</strong><span>{copy}</span><span className="rd-card-footer"><small>{done(id)?points+" XP earned":"+"+points+" XP"}</small><span className="rd-card-cta">{done(id)?"Review activity":"Start activity →"}</span></span></button>;
-    return <main className="rd-classic">
-      <header className="rd-header"><div><strong>LEVEL UP</strong><small>RESUME DISTRICT · CLASSIC</small></div><div className="rd-controls">{modeSelector}<strong>{j.xp} XP</strong><span role="status">{sync==="error"?"Device saved · cloud paused":sync==="saving"?"Saving…":sync==="saved"?"Saved":"Local"}</span><button onClick={()=>open("review")}>My learning review</button><a href={PORTAL}>← Opportunity City</a></div></header>
-      <div className="rd-layout"><nav aria-label="Learning path"><small>YOUR LEARNING PATH</small>{pages.map(p=>{const ids=sectionIds[p[0]]||[],n=ids.filter(done).length,finished=ids.length>0&&n===ids.length;return <button key={p[0]} aria-current={p[0]===page[0]?"step":undefined} onClick={()=>update({scene:p[0]})}><span>{p[1]}{p[0]===6&&<small className="rd-optional">Optional</small>}</span>{finished?<span className="rd-nav-check" aria-label="Completed">✓</span>:n>0?<small className="rd-nav-count" aria-label={n+" of "+ids.length+" activities completed"}>{n}/{ids.length}</small>:null}</button>})}<div className="rd-xp-track" role="progressbar" aria-label="Available XP earned" aria-valuemin={0} aria-valuemax={1275} aria-valuenow={Math.min(j.xp,1275)}><span style={{width:Math.min(100,j.xp/1275*100)+"%"}}/></div><p>{j.xp} / 1,275 available XP</p></nav>
-      <article className="rd-panel"><small>RESUME DISTRICT · LEARNING PATH</small><h1>{page[1]}</h1><div className="rd-intro"><p>{page[2]}</p>{page[3]&&<img loading="lazy" src={`assets/resume/classic/${page[3]}.webp`} alt="" onError={e=>{e.currentTarget.hidden=true}}/>}</div>
-      {page[0]===0&&<p>Experience → Skills → Build Résumé → Interview Ready. XP tracks progress, not a score.</p>}
-      {page[0]===2&&<div className="rd-grid">{sourceOrder.map(x=><div key={x}>{activity(x,sourceLessons[x].skills.join(" · "),"source-"+slug(x),50,()=>open("source:"+x),({"Sports":"sports","Volunteering":"volunteer","School Projects":"learning","Teamwork":"teamwork","Caregiving":"care"} as Record<Source,string>)[x])}</div>)}</div>}
-      {page[0]===3&&<><div className="rd-grid">{skillLessons.map(x=><div key={x[0]}>{activity(x[1],x[2],"skill-"+x[0],25,()=>open("skill:"+x[0]))}</div>)}</div>{activity("Build a résumé bullet","Describe a real task, skill and result.","translator",125)}</>}
-      {page[0]===4&&activity("Professional email checkpoint","Review five fictional email addresses.","email",75)}
-      {page[0]===5&&<>{activity("Résumé anatomy","Explore all five sections of a formatted résumé.","anatomy",50)}{done("anatomy")&&<><h2>Résumé writing guidance</h2><div className="rd-grid">{tipNames.filter(x=>x!=="ATS Scanner"&&x!=="ATS Approved").map(x=><div key={x}>{activity(CLASSIC_TIPS[x]||x,"Explore this writing practice.","tip-"+slug(x),25,()=>{complete("tip-"+slug(x),25);open("tip:"+x)})}</div>)}<button className={"rd-card"+(done("tip-ats-scanner")&&done("tip-ats-approved")?" rd-done":"")} onClick={()=>open("ats")}><small className="rd-activity-label">{done("tip-ats-scanner")&&done("tip-ats-approved")?"✓ Completed":"PUT IT INTO PRACTICE"}</small><strong>ATS: How it works & formatting best practices</strong><span>Explore both sections.</span><span className="rd-card-footer"><small>{25*(Number(done("tip-ats-scanner"))+Number(done("tip-ats-approved")))} / 50 XP earned</small><span className="rd-card-cta">{done("tip-ats-scanner")&&done("tip-ats-approved")?"Review activity":"Start activity →"}</span></span></button></div></>}{bonusUnlocked&&<button className={"rd-card rd-recruiter"+(done("recruiter-bonus")?" rd-done":"")} onClick={()=>update({scene:6})}><img loading="lazy" src="assets/resume/classic/recruiterHero.webp" alt=""/><span className="rd-recruiter-copy"><small className="rd-activity-label">ADDITIONAL LEARNING · OPTIONAL</small><strong>See your résumé through a recruiter's eyes</strong><span>Understand how employers evaluate applications and what makes a candidate stand out.</span><span className="rd-card-footer"><small>{done("recruiter-bonus")?"✓ 100 XP earned":"+100 XP"}</small><span className="rd-card-cta">{done("recruiter-bonus")?"Review activity":"Explore activity →"}</span></span></span></button>}</>}
-      {page[0]===6&&activity("Understanding the recruiter's perspective","Compare recruiter stacks and capture a takeaway.","recruiter-bonus",100,()=>open("recruiter"))}
-      {page[0]===7&&activity("Tailor your résumé with keywords","Compare two résumé bullets.","keywords",75)}
-      {page[0]===8&&activity("Review your digital presence","Choose an appropriate next step.","brand",50)}
-      {page[0]===9&&activity("Keep your résumé honest","Choose the strongest truthful description.","integrity",75)}
-      {page[0]===10&&activity("Résumé readiness","Review your evidence and plan next steps.","builder",50)}
-      {page[0]===12&&<>{activity("Resume District reflection","Capture your learning and next action.","reflection",100)}{resumeComplete&&<div className="rd-links"><a href={RESUME_BUILDER}>Open Resume Builder</a><a href={MY_RESUMES}>My Résumés</a><a href={PORTAL}>Return to Opportunity City</a></div>}</>}
-      <footer className="rd-actions"><button disabled={idx===0} onClick={()=>update({scene:pages[idx-1][0]})}>← Previous</button><button disabled={idx===pages.length-1} onClick={()=>update({scene:pages[idx+1][0]})}>Continue →</button></footer></article></div>
-      {modal&&<Modal title={modal.startsWith("tip:")?CLASSIC_TIPS[modal.slice(4)]||modalTitle(modal):modal==="ats"?"ATS: How it works & formatting best practices":modalTitle(modal)} close={()=>setModal(null)}>{renderModal(modal,j,answer,complete,()=>setModal(null),s=>update({scene:s}))}</Modal>}
-      {toast&&<div role="status" className="rd-toast">{toast}</div>}
+    // Preserve the Immersive story cursor; Classic owns only its lesson cursor.
+    if(session&&!j.mazeXpV1)return <main className="loading">Preparing your saved progress…</main>;
+    return <main style={{height:"100dvh",display:"flex",flexDirection:"column",overflow:"hidden",background:"#edf2f7"}}>
+      <header style={{display:"flex",gap:12,alignItems:"center",justifyContent:"space-between",minHeight:64,padding:"8px 16px",background:"#102638",color:"white",flexWrap:"wrap"}}>
+        {modeSelector}<span role="status" style={{fontSize:13}}>{!supabaseConfigured?"Integration test · device only":sync==="error"?"Device saved · cloud paused":sync==="saving"?"Saving…":sync==="saved"?"Saved to Level Up":"Local"}</span>
+        <a style={{color:"#a9e2d9",fontSize:13}} href={PORTAL+"?from=resume-district"}>← Opportunity City</a>
+      </header>
+      <ClassicCourse key={userId||"preview"} journey={j} apply={setJ} sync={sync} preview={!supabaseConfigured}/>
     </main>
   }
   return <main className={`app ${j.largeText?"large-text":""} ${j.reducedMotion?"reduce-motion":""}`}>
@@ -413,3 +382,4 @@ function ATSActivity({completed,complete,close}:{completed:string[];complete:(id
  const [seen,setSeen]=useState<string[]>([]);const ids=["tip-ats-scanner","tip-ats-approved"];const ready=ids.every(id=>completed.includes(id)||seen.includes(id));
  return <><p>Applicant tracking systems vary. Clear, truthful, readable information helps employers find relevant evidence.</p><div className="rd-ats"><section><h3>How ATS works</h3><p>Software may parse résumé text and help recruiters locate qualifications. Use relevant terms honestly.</p><button onClick={()=>setSeen(v=>v.includes(ids[0])?v:[...v,ids[0]])}>{seen.includes(ids[0])||completed.includes(ids[0])?"✓ Reviewed":"Mark reviewed"}</button></section><section><h3>Formatting best practices</h3><p>Use standard headings, a simple single-column layout, readable fonts and the requested file type. Avoid image-only résumés, decorative tables and important details in headers or footers.</p><button onClick={()=>setSeen(v=>v.includes(ids[1])?v:[...v,ids[1]])}>{seen.includes(ids[1])||completed.includes(ids[1])?"✓ Reviewed":"Mark reviewed"}</button></section></div><div className="rd-ats"><section className="rd-paper"><h3>Recommended</h3><p>Jordan Rivera</p><hr/><h3>Experience</h3><p>Organized donated supplies.</p><h3>Skills</h3><p>Teamwork · Planning</p></section><section className="rd-paper"><h3>Avoid unnecessary complexity</h3><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:5}}><div style={{background:"#e0b8cf",padding:8}}>Photo<br/>Icons<br/>Ratings ★★★</div><div style={{background:"#dbe1f3",padding:8}}>Text boxes<br/>Decorative headings<br/>Split content</div></div></section></div><button className="primary" disabled={!ready} onClick={()=>{ids.forEach(id=>complete(id,25));close()}}>Complete both sections</button></>
 }
+
