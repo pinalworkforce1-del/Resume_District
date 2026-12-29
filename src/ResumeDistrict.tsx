@@ -106,6 +106,7 @@ export default function ResumeDistrict(){
   const [modal,setModal]=useState<string|null>(null);
   const [playing,setPlaying]=useState(false);
   const [started,setStarted]=useState(false);
+  const [captionText,setCaptionText]=useState("");
   const [interactionReady,setInteractionReady]=useState(false);
   const [audioOn,setAudioOn]=useState(true);
   const [toast,setToast]=useState("");
@@ -128,6 +129,9 @@ export default function ResumeDistrict(){
     }catch{/* Sound effects are optional and never block an activity. */}
   }
   const scene=j.scene;
+  const recordedScene:Record<number,string>={0:"01",17:"18",18:"19",2:"03"};
+  const recording=recordedScene[scene];
+  const hasNarration=scene<13||Boolean(recording);
   const [classic,setClassic]=useState(readClassic);
   useEffect(()=>{const refresh=()=>{setClassic(readClassic());setModal(null)};window.addEventListener("storage",refresh);window.addEventListener("pageshow",refresh);return()=>{window.removeEventListener("storage",refresh);window.removeEventListener("pageshow",refresh)}},[]);
   function changeMode(next:boolean){if(next===classic)return;video.current?.pause();setModal(null);try{localStorage.setItem(MODE_KEY,next?"alternate":"original")}catch{}setClassic(next)}
@@ -176,9 +180,9 @@ export default function ResumeDistrict(){
   // Cloud hydration is handled above before persistence.
   useEffect(()=>{if(!hydrated||j.mazeXpV1)return;const legacyTips=tipNames.filter(t=>j.completed.includes("tip-"+slug(t))).length;setJ(v=>({...v,xp:v.xp+(legacyTips*25),mazeXpV1:true}));},[hydrated,j.mazeXpV1]);
   useEffect(()=>{if(!session||!supabase||!hydrated||cloudReadUser!==session.user.id)return;setSync("saving");const timer=setTimeout(async()=>{const done=j.completed.includes("reflection");const {error}=await supabase!.from("module_progress").upsert({user_id:session.user.id,module_id:MODULE_ID,journey_state:j,xp:j.xp,is_complete:done,completed_at:j.completionDate||null},{onConflict:"user_id,module_id"});if(!error)(window as any).LevelUpOfflineProgress?.markSynced(MODULE_ID);setSync(error?"error":"saved")},800);return()=>clearTimeout(timer)},[j,session?.user.id,hydrated,cloudReadUser]);
-  useEffect(()=>{video.current?.pause();setPlaying(false);setStarted(false);setInteractionReady(scene>=13);video.current?.load();},[scene,classic]);
+  useEffect(()=>{video.current?.pause();setPlaying(false);setStarted(false);setCaptionText("");setInteractionReady(scene>=13);video.current?.load();},[scene,classic]);
   useEffect(()=>{if(video.current)video.current.playbackRate=j.playbackRate||1},[j.playbackRate,scene]);
-  useEffect(()=>{if(classic||!video.current||scene>=13)return;const t=setTimeout(()=>video.current?.play().catch(()=>{}),220);return()=>clearTimeout(t)},[scene,classic]);
+  useEffect(()=>{if(classic||!video.current||!hasNarration)return;const t=setTimeout(()=>video.current?.play().catch(()=>{}),220);return()=>clearTimeout(t)},[scene,classic]);
   const required=useMemo(()=>["experience-source","translator","anatomy","keywords","brand","integrity","builder","reflection"],[]);
   const resumeComplete=j.completed.includes("reflection");
   function update(p:Partial<Journey>){setJ(v=>({...v,...p}))}
@@ -186,8 +190,8 @@ export default function ResumeDistrict(){
   function complete(id:string,xp:number){const already=j.completed.includes(id);setJ(v=>({...v,xp:v.completed.includes(id)?v.xp:v.xp+xp,completed:v.completed.includes(id)?v.completed:[...v.completed,id],completionDate:id==="reflection"?(v.completionDate||new Date().toISOString()):v.completionDate}));if(!already&&xp>0){playEffect("award");setToast(`+${xp} XP`);setTimeout(()=>setToast(""),1800)}}
   function next(){if(scene===5)update({scene:7});else if(scene<16)update({scene:scene+1})}
   function previous(){if(scene===7)update({scene:5});else if(scene===6)update({scene:5});else if(scene>0)update({scene:scene-1})}
-  function toggle(){if(!video.current||scene>=13)return;playing?video.current.pause():video.current.play().catch(()=>{})}
-  function skip(){if(!video.current)return;video.current.pause();try{video.current.currentTime=video.current.duration||0}catch{}setPlaying(false);setStarted(false);setInteractionReady(true)}
+  function toggle(){if(!video.current||!hasNarration)return;playing?video.current.pause():video.current.play().catch(()=>{})}
+  function skip(){if(!video.current)return;video.current.pause();try{video.current.currentTime=video.current.duration||0}catch{}setPlaying(false);setStarted(false);setCaptionText("");setInteractionReady(true)}
   function restart(){if(confirm("Restart Resume District and clear this test progress?"))setJ({...EMPTY,name:j.name})}
   async function magic(){if(!supabase||!email.trim())return;const {error}=await supabase.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:authRedirectUrl()}});if(!error)setSent(true)}
   async function beginWithName(name:string){update({name});if(session&&supabase&&!profileName){const {error}=await supabase.from("profiles").upsert({user_id:session.user.id,display_name:name},{onConflict:"user_id",ignoreDuplicates:true});if(!error)setProfileName(name)}}
@@ -228,17 +232,18 @@ export default function ResumeDistrict(){
         <button className="resume-library" onClick={()=>online&&window.open(MY_RESUMES,"_blank","noopener")} disabled={!online} aria-label={online?"Open My Résumés":"My Résumés requires an internet connection"} title={online?"Open My Résumés":"Available when you are back online"}>{online?"My Résumés":"My Résumés • Online"}</button>
         <button className="utility-button help-button" onClick={()=>setModal("help")} aria-label="Open Resume District help" title="Help"><span aria-hidden="true">?</span><b>Help</b></button>
         <button className="scene-source-control" onClick={()=>setModal("access")} aria-label="Accessibility and scene description">◉</button>
-        <button className="scene-source-control" onClick={toggle} disabled={scene>=13} aria-label={playing?"Pause narration":"Play narration"}>{playing?"Ⅱ":"▶"}</button>
-        <button className="scene-source-control" onClick={()=>setAudioOn(v=>!v)} disabled={scene>=13} aria-label={audioOn?"Mute narration":"Turn on narration"}>{audioOn?"🔊":"🔇"}</button>
+        <button className="scene-source-control" onClick={toggle} disabled={!hasNarration} aria-label={playing?"Pause narration":"Play narration"}>{playing?"Ⅱ":"▶"}</button>
+        <button className="scene-source-control" onClick={()=>setAudioOn(v=>!v)} disabled={!hasNarration} aria-label={audioOn?"Mute narration":"Turn on narration"}>{audioOn?"🔊":"🔇"}</button>
         <button className="utility-button effects-button" onClick={toggleEffects} aria-pressed={effectsOn} aria-label={effectsOn?"Sound effects on; turn off":"Sound effects off; turn on"} title={effectsOn?"Turn sound effects off":"Turn sound effects on"}><span aria-hidden="true">♪</span><b>{effectsOn?"Effects on":"Effects off"}</b></button>
         <button className="utility-button clear-button" onClick={restart} aria-label="Clear Resume District progress" title="Clear Resume District progress"><span aria-hidden="true">↻</span><b>Clear</b></button>
       </div>
     </header>
-    <section className="stage" aria-label={titles[scene]} onClickCapture={e=>{if((e.target as HTMLElement).closest(".skill-zone,.source-zone,.tip-zone,.activity-trigger,.keyword-zone,.digital-zone,.email-zone,.map-zone,.xp-scroll,.foundation-zone,.foundation-guide"))playEffect("select")}}>
+    <section className={`stage ${started?"narration-active":""}`} aria-label={titles[scene]} onClickCapture={e=>{if((e.target as HTMLElement).closest(".skill-zone,.source-zone,.tip-zone,.activity-trigger,.keyword-zone,.digital-zone,.email-zone,.map-zone,.xp-scroll,.foundation-zone,.foundation-guide"))playEffect("select")}}>
       <img src={`${ASSETS}/slide-${num}.webp`} alt={alts[scene]}/>
-      {scene<13&&<><div className={`caption-mask ${started?"visible":""}`} aria-hidden="true"/><video ref={video} className="caption-video" src={`${ASSETS}/narration-${num}.mp4`} playsInline muted={!audioOn} preload="auto" onLoadedMetadata={e=>{e.currentTarget.playbackRate=j.playbackRate||1}} onPlay={e=>{e.currentTarget.playbackRate=j.playbackRate||1;setPlaying(true);setStarted(true)}} onPause={()=>setPlaying(false)} onEnded={()=>{setPlaying(false);setStarted(false);setInteractionReady(true)}}/></>}
-      {scene<13&&started&&<button className="skip" onClick={skip}>Skip narration</button>}
-      {scene<13&&!started&&!playing&&<button className="play-fallback" onClick={toggle}>▶ Play narration & captions</button>}
+      {hasNarration&&<><div className={`caption-mask ${started?"visible":""}`} aria-hidden="true"/><video key={scene} ref={video} className="caption-video" src={`${ASSETS}/narration-${recording||num}.${recording?"mp3":"mp4"}`} playsInline muted={!audioOn} preload="auto" onLoadedMetadata={e=>{e.currentTarget.playbackRate=j.playbackRate||1}} onPlay={e=>{e.currentTarget.playbackRate=j.playbackRate||1;setPlaying(true);setStarted(true)}} onPause={()=>setPlaying(false)} onEnded={()=>{setPlaying(false);setStarted(false);setInteractionReady(true)}}>{recording&&<track key={scene} kind="captions" src={`${ASSETS}/narration-${recording}.vtt`} srcLang="en" label="English captions" default onLoad={e=>{const track=e.currentTarget.track;track.mode="hidden";track.oncuechange=()=>setCaptionText(Array.from(track.activeCues||[]).map(cue=>cue instanceof VTTCue?cue.text:"").join("\n"))}}/>}</video></>}
+      {recording&&started&&captionText&&<div className="recorded-captions">{captionText}</div>}
+      {hasNarration&&started&&<button className="skip" onClick={skip}>Skip narration</button>}
+      {hasNarration&&!started&&!playing&&<button className="play-fallback" onClick={toggle}>▶ Play narration & captions</button>}
       {foundationScene&&<FoundationScene scene={scene} open={id=>setModal("foundation:"+id)}/>}
       {scene===1&&<MapHotspots completed={resumeComplete} go={s=>update({scene:s})} info={()=>setModal("skill-tree")}/>}
       {scene===2&&interactionReady&&<><div className="explore-hint">Select each glowing experience • {sourceDone} of 5 explored</div>{sourceOrder.map((s,i)=><button key={s} className={`image-zone source-zone source-${i} ${j.completed.includes("source-"+slug(s))?"done":""}`} onClick={()=>setModal(`source:${s}`)} aria-label={`Explore ${s} experience`}><span>{s}</span></button>)}</>}
@@ -289,7 +294,7 @@ function FoundationScene({scene,open}:{scene:number;open:(id:string)=>void}){
  const [seen,setSeen]=useState<string[]>([]);
  useEffect(()=>setSeen([]),[scene]);
  return <>
-  <div className="foundation-hint"><strong>{scene===FOUNDATION_WHAT?"What is a résumé?":"Why does a résumé matter?"}</strong><span>{scene===FOUNDATION_WHAT?"A résumé introduces your skills and experience to an employer. Select each glowing symbol to explore what it can contain.":"A résumé can help an employer see your fit. Explore the opportunity, résumé, and conversation doorway."}</span><small>Narration for this new scene is being prepared. All activities are available as text.</small><button type="button" className="foundation-guide" onClick={()=>open(scene===FOUNDATION_WHAT?"what":"why")}>Read Nova's guide</button></div>
+  <div className="foundation-hint"><strong>{scene===FOUNDATION_WHAT?"What is a résumé?":"Why does a résumé matter?"}</strong><span>{scene===FOUNDATION_WHAT?"A résumé introduces your skills and experience to an employer. Select each glowing symbol to explore what it can contain.":"A résumé can help an employer see your fit. Explore the opportunity, résumé, and conversation doorway."}</span><button type="button" className="foundation-guide" onClick={()=>open(scene===FOUNDATION_WHAT?"what":"why")}>Read Nova's guide</button></div>
   {zones.map(z=><button type="button" key={z.id} className={`foundation-zone ${seen.includes(z.id)?"done":""}`} style={{left:z.left,top:z.top,width:z.width,height:z.height}} aria-label={z.label} onClick={()=>{setSeen(v=>v.includes(z.id)?v:[...v,z.id]);open(z.id)}}><span>{z.label}</span></button>)}
   <span className="sr-only" aria-live="polite">{seen.length} of {zones.length} items explored</span>
  </>
@@ -305,7 +310,7 @@ function AccessibilityPanel({j,scene,onUpdate,close}:{j:Journey;scene:number;onU
       <label className="preference-row"><span><strong>Reduce motion</strong><small>Turns off pulses and decorative movement.</small></span><input type="checkbox" checked={j.reducedMotion} onChange={e=>onUpdate({reducedMotion:e.target.checked})}/></label>
       <fieldset className="speed-options"><legend>Narration speed</legend><div>{[0.75,1,1.25,1.5].map(rate=><button key={rate} type="button" className={j.playbackRate===rate?"selected":""} aria-pressed={j.playbackRate===rate} onClick={()=>onUpdate({playbackRate:rate})}>{rate}×</button>)}</div></fieldset>
     </div>
-    <p className="caption-note">{isFoundationScene(scene)?"Narration and captions for this new scene are being prepared. The lesson and activities are available as text.":"Captions are included with every narration video. You can pause, replay, mute, change speed, or skip narration without losing access to the scene."}</p>
+    <p className="caption-note">Captions are included with narration. You can pause, replay, mute, change speed, or skip narration without losing access to the scene.</p>
     <button className="primary" onClick={close}>Return to Resume District</button>
   </>
 }
