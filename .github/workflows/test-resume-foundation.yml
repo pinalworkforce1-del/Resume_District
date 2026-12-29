@@ -16,3 +16,10 @@ jobs:
       - run: node --experimental-strip-types --test tests/foundation-route.test.mjs
       - run: npm run build
       - run: node scripts/verify-opportunity-city-cleanup.mjs
+      - run: npm install --no-save playwright@1.55.0
+      - run: npx playwright install --with-deps chromium
+      - name: Test immersive scene interactions
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 > /tmp/resume-preview.log 2>&1 &
+          for i in {1..30}; do curl -sf http://127.0.0.1:4173/Resume_District/ > /dev/null && break; sleep 1; done
+          node tests/foundation-browser.mjs
