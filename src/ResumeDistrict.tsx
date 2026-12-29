@@ -129,7 +129,7 @@ export default function ResumeDistrict(){
     }catch{/* Sound effects are optional and never block an activity. */}
   }
   const scene=j.scene;
-  const recordedScene:Record<number,string>={0:"01",17:"18",18:"19",2:"03"};
+  const recordedScene:Record<number,string>={0:"01",17:"18",18:"19",2:"03",3:"04",5:"06",6:"07",7:"08",8:"09",9:"10",10:"11",12:"13"};
   const recording=recordedScene[scene];
   const hasNarration=scene<13||Boolean(recording);
   const [classic,setClassic]=useState(readClassic);

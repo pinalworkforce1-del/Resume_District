@@ -51,6 +51,36 @@ try {
  await page.locator('[data-shell="skip"]').click(); await page.locator('.source-zone').first().waitFor();
  await page.locator('[data-shell="previous"]').click();
  await page.locator('.stage[aria-label="Why a Résumé Matters"]').waitFor();
+ await next.click();
+ await page.locator('.stage[aria-label="No Experience? Look Again"]').waitFor();
+ await next.click();
+ await page.locator('.stage[aria-label="Transferable Skills Unlocked"]').waitFor();
+ await checkNarration('04','Skills don’t belong');
+ await next.click();
+ await page.locator('.stage[aria-label="Build the Right Path"]').waitFor();
+ await checkNarration('06','Alex has reached');
+ await page.locator('[data-shell="skip"]').click();
+ await page.getByRole('button',{name:'Explore résumé anatomy'}).click();
+ for(const label of ['Contact','Summary','Skills','Experience','Education']) await page.getByRole('dialog').getByRole('button',{name:label,exact:true}).click();
+ await page.getByRole('button',{name:'Complete résumé anatomy · 50 XP'}).click();
+ for(const label of ['Too Long','No Focus','Unprofessional']){
+   await page.getByRole('button',{name:`Explore tip: ${label}`}).click();
+   await page.getByRole('dialog').getByRole('button',{name:'Close'}).click();
+ }
+ await page.getByRole('button',{name:'Open recruiter perspective bonus scene'}).click();
+ await page.locator('.stage[aria-label="Recruiter Perspective"]').waitFor();
+ await checkNarration('07','Bonus opportunity');
+ await next.click();
+ for(const [title,num,phrase] of [
+  ['The Keyword Forge','08','Welcome to the Keyword Forge'],
+  ['Protect Your Brand','09','Your professional story'],
+  ['Integrity Unlocked','10','A strong résumé'],
+  ['Your Résumé, Built','11','Look how far Alex']]){
+   await page.locator(`.stage[aria-label="${title}"]`).waitFor();
+   await checkNarration(num,phrase); await next.click();
+ }
+ await page.locator('.stage[aria-label="Level Up Reflection"]').waitFor();
+ await checkNarration('13','Before you leave Resume District');
  assert.deepEqual(errors,[]);
  console.log('Four narrations and timed captions, playback controls, hotspots, skip, and scene navigation passed.');
 } finally {await browser.close()}
