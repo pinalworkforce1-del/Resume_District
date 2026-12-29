@@ -7,7 +7,7 @@ page.on('pageerror',error=>errors.push(error.message));
 async function checkNarration(number, words){
  const video=page.locator('.caption-video');
  await video.waitFor();
- assert.match(await video.getAttribute('src'),new RegExp(`narration-${number}\\.mp3$`));
+ assert.match(await video.getAttribute('src'),number==='01'?/nova-opening-01\.mp4$/:new RegExp(`narration-${number}\\.mp3$`));
  assert.match(await video.locator('track').getAttribute('src'),new RegExp(`narration-${number}\\.vtt$`));
  await page.waitForFunction(()=>{const v=document.querySelector('.caption-video');return v && v.readyState>=1 && v.textTracks.length && v.textTracks[0].cues?.length>0});
  await video.evaluate(async v=>{v.currentTime=.5;await v.play()});
@@ -23,6 +23,8 @@ try {
  const next=page.locator('[data-shell="continue"]');
  await next.waitFor({state:'visible'});
  await checkNarration('01','Welcome to Resume District');
+ assert.ok(await page.locator('.nova-opening').evaluate(v=>v.videoWidth>0));
+ await page.waitForFunction(()=>getComputedStyle(document.querySelector('.nova-opening')).opacity==='1');
  await page.locator('[data-shell="audio"]').click(); assert.equal(await page.locator('.caption-video').evaluate(v=>v.muted),true);
  await page.locator('[data-shell="audio"]').click(); assert.equal(await page.locator('.caption-video').evaluate(v=>v.muted),false);
  await page.locator('[data-shell="play"]').click(); assert.equal(await page.locator('.caption-video').evaluate(v=>v.paused),true);
