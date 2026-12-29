@@ -71,3 +71,10 @@
 .translator-options .translator-option small{font-weight:700;color:#086966}
 .translator-nova .translator-confirm{display:flex;align-items:flex-start;gap:10px;font-weight:600;margin:14px 0}
 .translator-nova .translator-confirm input{width:20px;height:20px;flex:0 0 20px;accent-color:#087c79;margin-top:2px}
+
+/* Match the Classic course shell; Immersive mode buttons keep their current style. */
+.rd-classic-host>header{border-bottom:1px solid #263c51}
+.rd-classic-host .rd-mode{display:flex;gap:5px;flex-wrap:wrap}
+.rd-classic-host .rd-mode button{background:#10243a;color:#d9e5ef;border:1px solid #3b5870;border-radius:8px;font:650 13px system-ui,sans-serif;padding:7px 11px}
+.rd-classic-host .rd-mode button[aria-pressed=true]{background:#81e8d4;color:#062b2e;border-color:#81e8d4}
+.rd-classic-host .rd-mode button:focus-visible,.rd-classic-host a:focus-visible{outline:3px solid #f0c477;outline-offset:3px}

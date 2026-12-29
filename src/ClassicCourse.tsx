@@ -29,6 +29,6 @@ export default function ClassicCourse<T extends Snapshot>({journey,apply,sync,pr
   useEffect(()=>{
     if(ready)frame.current?.contentWindow?.postMessage({channel:"levelup-rd-classic-v1",nonce:nonce.current,type:"status",sync},location.origin);
   },[sync,ready]);
-  return <>{!ready&&<div role="status" style={{padding:"1rem",color:"#132d40",background:"#fff"}}>{failed?"Classic could not load. Switch to Immersive, then back to Classic to retry.":"Loading your saved Classic learning journey…"}</div>}
-    <iframe ref={frame} title="Resume District Classic learning journey" src={import.meta.env.BASE_URL+"classic-course.html#"+nonce.current} allow="autoplay; fullscreen" style={{display:"block",width:"100%",height:"calc(100dvh - 64px)",border:0,visibility:ready?"visible":"hidden",background:"#edf2f7"}}/></>;
+  return <>{!ready&&<div role="status" style={{padding:"1rem",color:"#d9e5ef",background:"#0d172b"}}>{failed?"Classic could not load. Switch to Immersive, then back to Classic to retry.":"Loading your saved Classic learning journey…"}</div>}
+    <iframe ref={frame} title="Resume District Classic learning journey" src={import.meta.env.BASE_URL+"classic-course.html#"+nonce.current} allow="autoplay; fullscreen" style={{display:"block",width:"100%",height:0,flex:"1 1 0",minHeight:0,border:0,visibility:ready?"visible":"hidden",background:"#070c20"}}/></>;
 }
