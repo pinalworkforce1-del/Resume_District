@@ -466,3 +466,6 @@
 
 /* The opening is the video itself, including while paused or after it ends. */
 .level-up-standard .caption-video.nova-opening{mix-blend-mode:normal!important;opacity:1}
+
+/* VTT cues are rendered by the custom caption overlay, not by the browser. */
+.caption-video.vtt-captions::cue{color:transparent;background:transparent;text-shadow:none}

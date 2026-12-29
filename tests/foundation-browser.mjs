@@ -7,6 +7,8 @@ page.on('pageerror',error=>errors.push(error.message));
 async function checkNarration(number, words){
  const video=page.locator('.caption-video');
  await video.waitFor();
+ assert.equal(await video.locator('track').evaluate(el=>el.track.mode),'hidden');
+ assert.equal(await video.locator('track').getAttribute('default'),null);
  assert.match(await video.getAttribute('src'),number==='01'?/nova-opening-01\.mp4$/:new RegExp(`narration-${number}\\.mp3$`));
  assert.match(await video.locator('track').getAttribute('src'),new RegExp(`narration-${number}\\.vtt$`));
  try{await page.waitForFunction(()=>{const v=document.querySelector('.caption-video');return v && v.readyState>=1 && v.textTracks.length && v.textTracks[0].cues?.length>0},null,{timeout:10000})}catch(e){console.log('media diagnostics',await video.evaluate(v=>({src:v.currentSrc,readyState:v.readyState,networkState:v.networkState,error:v.error?.message,code:v.error?.code,trackMode:v.textTracks[0]?.mode,cues:v.textTracks[0]?.cues?.length,trackReady:v.querySelector('track')?.readyState,canPlay:v.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"')})));throw e}
@@ -14,6 +16,7 @@ async function checkNarration(number, words){
  await page.waitForFunction(expected=>document.querySelector('.recorded-captions')?.textContent?.includes(expected),words);
  const state=await video.evaluate(v=>({paused:v.paused,duration:v.duration,cues:v.textTracks[0].cues.length}));
  assert.equal(state.paused,false);assert.ok(state.duration>1);assert.ok(state.cues>0);
+ assert.equal(await video.locator('track').evaluate(el=>el.track.mode),'hidden');
 }
 try {
  await page.goto('http://127.0.0.1:4173/Resume_District/',{waitUntil:'domcontentloaded'});
