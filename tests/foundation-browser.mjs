@@ -22,12 +22,16 @@ try {
  const stage=page.locator('.stage'); await stage.waitFor();
  const next=page.locator('[data-shell="continue"]');
  await next.waitFor({state:'visible'});
+ assert.equal(await stage.locator('img').count(),0);
+ await page.waitForFunction(()=>{const v=document.querySelector('.nova-opening');return v && v.readyState>=2 && getComputedStyle(v).opacity==='1'});
  await checkNarration('01','Welcome to Resume District');
  assert.ok(await page.locator('.nova-opening').evaluate(v=>v.videoWidth>0));
  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.nova-opening')).opacity==='1');
  await page.locator('[data-shell="audio"]').click(); assert.equal(await page.locator('.caption-video').evaluate(v=>v.muted),true);
  await page.locator('[data-shell="audio"]').click(); assert.equal(await page.locator('.caption-video').evaluate(v=>v.muted),false);
  await page.locator('[data-shell="play"]').click(); assert.equal(await page.locator('.caption-video').evaluate(v=>v.paused),true);
+ assert.equal(await stage.locator('img').count(),0);
+ assert.equal(await page.locator('.nova-opening').evaluate(v=>getComputedStyle(v).opacity),'1');
  await page.locator('[data-shell="replay"]').click(); await page.waitForFunction(()=>!document.querySelector('.caption-video').paused);
  await next.click();
  await page.locator('.stage[aria-label="What Is a Résumé?"]').waitFor({timeout:10000});

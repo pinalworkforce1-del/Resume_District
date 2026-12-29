@@ -464,7 +464,5 @@
 
 .recorded-captions{position:absolute;z-index:10;left:50%;bottom:3%;transform:translateX(-50%);width:max-content;max-width:86%;padding:.3em .65em;background:#020616d9;border-radius:.25em;color:white;text-align:center;white-space:pre-line;line-height:1.25;font-size:clamp(14px,2vw,26px);font-weight:800;text-shadow:0 2px 3px #000;pointer-events:none}
 
-/* Nova appears as part of the district scene during the opening video. */
-.level-up-standard .caption-video.nova-opening{mix-blend-mode:normal!important;opacity:0;transition:opacity .2s}
-.level-up-standard .narration-active .caption-video.nova-opening{opacity:1}
-@media (prefers-reduced-motion:reduce){.level-up-standard .caption-video.nova-opening{transition:none}}
+/* The opening is the video itself, including while paused or after it ends. */
+.level-up-standard .caption-video.nova-opening{mix-blend-mode:normal!important;opacity:1}
