@@ -96,6 +96,22 @@ export default function ResumeDistrict(){
   const [toast,setToast]=useState("");
   const [online,setOnline]=useState(()=>navigator.onLine);
   const video=useRef<HTMLVideoElement>(null);
+  const fxAudio=useRef<AudioContext|null>(null);
+  const [effectsOn,setEffectsOn]=useState(()=>{try{return localStorage.getItem("levelup-rd-sfx")!=="off"}catch{return true}});
+  useEffect(()=>()=>{void fxAudio.current?.close()},[]);
+  function toggleEffects(){setEffectsOn(previous=>{const next=!previous;try{localStorage.setItem("levelup-rd-sfx",next?"on":"off")}catch{}return next})}
+  function playEffect(kind:"select"|"award"){
+    if(!effectsOn)return;
+    try {
+      const Ctor=window.AudioContext||(window as typeof window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
+      if(!Ctor)return;
+      const ctx=fxAudio.current||(fxAudio.current=new Ctor());
+      if(ctx.state==="suspended")void ctx.resume().catch(()=>{});
+      const start=ctx.currentTime;
+      const tones=kind==="award"?[[680,0,.13],[910,.10,.15],[1180,.20,.22]]:[[590,0,.08],[820,.06,.10]];
+      tones.forEach(([frequency,delay,duration])=>{const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type="sine";osc.frequency.setValueAtTime(frequency,start+delay);osc.frequency.exponentialRampToValueAtTime(frequency*1.07,start+delay+duration);gain.gain.setValueAtTime(.0001,start+delay);gain.gain.exponentialRampToValueAtTime(kind==="award"?.065:.035,start+delay+.015);gain.gain.exponentialRampToValueAtTime(.0001,start+delay+duration);osc.connect(gain);gain.connect(ctx.destination);osc.start(start+delay);osc.stop(start+delay+duration+.02)})
+    }catch{/* Sound effects are optional and never block an activity. */}
+  }
   const scene=j.scene;
   const [classic,setClassic]=useState(readClassic);
   useEffect(()=>{const refresh=()=>{setClassic(readClassic());setModal(null)};window.addEventListener("storage",refresh);window.addEventListener("pageshow",refresh);return()=>{window.removeEventListener("storage",refresh);window.removeEventListener("pageshow",refresh)}},[]);
@@ -152,7 +168,7 @@ export default function ResumeDistrict(){
   const resumeComplete=j.completed.includes("reflection");
   function update(p:Partial<Journey>){setJ(v=>({...v,...p}))}
   function answer(p:Partial<Answers>){setJ(v=>({...v,answers:{...v.answers,...p}}))}
-  function complete(id:string,xp:number){const already=j.completed.includes(id);setJ(v=>({...v,xp:v.completed.includes(id)?v.xp:v.xp+xp,completed:v.completed.includes(id)?v.completed:[...v.completed,id],completionDate:id==="reflection"?(v.completionDate||new Date().toISOString()):v.completionDate}));if(!already&&xp>0){setToast(`+${xp} XP`);setTimeout(()=>setToast(""),1800)}}
+  function complete(id:string,xp:number){const already=j.completed.includes(id);setJ(v=>({...v,xp:v.completed.includes(id)?v.xp:v.xp+xp,completed:v.completed.includes(id)?v.completed:[...v.completed,id],completionDate:id==="reflection"?(v.completionDate||new Date().toISOString()):v.completionDate}));if(!already&&xp>0){playEffect("award");setToast(`+${xp} XP`);setTimeout(()=>setToast(""),1800)}}
   function next(){if(scene===5)update({scene:7});else if(scene<16)update({scene:scene+1})}
   function previous(){if(scene===7)update({scene:5});else if(scene===6)update({scene:5});else if(scene>0)update({scene:scene-1})}
   function toggle(){if(!video.current||scene>=13)return;playing?video.current.pause():video.current.play().catch(()=>{})}
@@ -198,10 +214,11 @@ export default function ResumeDistrict(){
         <button className="scene-source-control" onClick={()=>setModal("access")} aria-label="Accessibility and scene description">◉</button>
         <button className="scene-source-control" onClick={toggle} disabled={scene>=13} aria-label={playing?"Pause narration":"Play narration"}>{playing?"Ⅱ":"▶"}</button>
         <button className="scene-source-control" onClick={()=>setAudioOn(v=>!v)} disabled={scene>=13} aria-label={audioOn?"Mute narration":"Turn on narration"}>{audioOn?"🔊":"🔇"}</button>
+        <button className="utility-button effects-button" onClick={toggleEffects} aria-pressed={effectsOn} aria-label={effectsOn?"Sound effects on; turn off":"Sound effects off; turn on"} title={effectsOn?"Turn sound effects off":"Turn sound effects on"}><span aria-hidden="true">♪</span><b>{effectsOn?"Effects on":"Effects off"}</b></button>
         <button className="utility-button clear-button" onClick={restart} aria-label="Clear Resume District progress" title="Clear Resume District progress"><span aria-hidden="true">↻</span><b>Clear</b></button>
       </div>
     </header>
-    <section className="stage" aria-label={titles[scene]}>
+    <section className="stage" aria-label={titles[scene]} onClickCapture={e=>{if((e.target as HTMLElement).closest(".skill-zone,.source-zone,.tip-zone,.activity-trigger,.keyword-zone,.digital-zone,.email-zone,.map-zone,.xp-scroll"))playEffect("select")}}>
       <img src={`${ASSETS}/slide-${num}.webp`} alt={alts[scene]}/>
       {scene<13&&<><div className={`caption-mask ${started?"visible":""}`} aria-hidden="true"/><video ref={video} className="caption-video" src={`${ASSETS}/narration-${num}.mp4`} playsInline muted={!audioOn} preload="auto" onLoadedMetadata={e=>{e.currentTarget.playbackRate=j.playbackRate||1}} onPlay={e=>{e.currentTarget.playbackRate=j.playbackRate||1;setPlaying(true);setStarted(true)}} onPause={()=>setPlaying(false)} onEnded={()=>{setPlaying(false);setStarted(false);setInteractionReady(true)}}/></>}
       {scene<13&&started&&<button className="skip" onClick={skip}>Skip narration</button>}
@@ -382,4 +399,5 @@ function ATSActivity({completed,complete,close}:{completed:string[];complete:(id
  const [seen,setSeen]=useState<string[]>([]);const ids=["tip-ats-scanner","tip-ats-approved"];const ready=ids.every(id=>completed.includes(id)||seen.includes(id));
  return <><p>Applicant tracking systems vary. Clear, truthful, readable information helps employers find relevant evidence.</p><div className="rd-ats"><section><h3>How ATS works</h3><p>Software may parse résumé text and help recruiters locate qualifications. Use relevant terms honestly.</p><button onClick={()=>setSeen(v=>v.includes(ids[0])?v:[...v,ids[0]])}>{seen.includes(ids[0])||completed.includes(ids[0])?"✓ Reviewed":"Mark reviewed"}</button></section><section><h3>Formatting best practices</h3><p>Use standard headings, a simple single-column layout, readable fonts and the requested file type. Avoid image-only résumés, decorative tables and important details in headers or footers.</p><button onClick={()=>setSeen(v=>v.includes(ids[1])?v:[...v,ids[1]])}>{seen.includes(ids[1])||completed.includes(ids[1])?"✓ Reviewed":"Mark reviewed"}</button></section></div><div className="rd-ats"><section className="rd-paper"><h3>Recommended</h3><p>Jordan Rivera</p><hr/><h3>Experience</h3><p>Organized donated supplies.</p><h3>Skills</h3><p>Teamwork · Planning</p></section><section className="rd-paper"><h3>Avoid unnecessary complexity</h3><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:5}}><div style={{background:"#e0b8cf",padding:8}}>Photo<br/>Icons<br/>Ratings ★★★</div><div style={{background:"#dbe1f3",padding:8}}>Text boxes<br/>Decorative headings<br/>Split content</div></div></section></div><button className="primary" disabled={!ready} onClick={()=>{ids.forEach(id=>complete(id,25));close()}}>Complete both sections</button></>
 }
+
 

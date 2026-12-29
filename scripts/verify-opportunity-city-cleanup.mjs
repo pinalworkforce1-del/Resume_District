@@ -25,7 +25,7 @@ assert(css.includes('.level-up-standard .caption-video{object-fit:cover!importan
 assert(css.includes('rgba(0,0,0,.60)') && css.includes('height:11%'), 'caption backdrop uses approved semi-transparent lower strip over the artwork');
 
 const expectedNarration = {
-  'public/assets/resume/scenes/narration-01.mp4': 1764042,
+  'public/assets/resume/scenes/narration-01.mp4': 1768076,
   'public/assets/resume/scenes/narration-09.mp4': 602588,
   'public/assets/resume/scenes/narration-13.mp4': 501377,
 };
@@ -36,18 +36,20 @@ for (const [file,size] of Object.entries(expectedNarration)) {
 
 const expectedCleanScenes = {
   'public/assets/resume/scenes/slide-01.webp': 514066,
-  'public/assets/resume/scenes/slide-03.webp': 589306,
-  'public/assets/resume/scenes/slide-04.webp': 564080,
-  'public/assets/resume/scenes/slide-06.webp': 470346,
-  'public/assets/resume/scenes/slide-07.webp': 401436,
-  'public/assets/resume/scenes/slide-08.webp': 523004,
-  'public/assets/resume/scenes/slide-09.webp': 433412,
-  'public/assets/resume/scenes/slide-10.webp': 536754,
+  'public/assets/resume/scenes/slide-03.webp': 593490,
+  'public/assets/resume/scenes/slide-04.webp': 540810,
+  'public/assets/resume/scenes/slide-06.webp': 446178,
+  'public/assets/resume/scenes/slide-07.webp': 373366,
+  'public/assets/resume/scenes/slide-08.webp': 496280,
+  'public/assets/resume/scenes/slide-09.webp': 417680,
+  'public/assets/resume/scenes/slide-10.webp': 446054,
   'public/assets/resume/scenes/slide-11.webp': 367218,
+  'public/assets/resume/scenes/slide-13.webp': 305862,
 };
 for (const [file,size] of Object.entries(expectedCleanScenes)) {
   assert(fs.existsSync(file), `${file} exists`);
-  assert(fs.statSync(file).size === size, `${file} matches clean PPT export`);
+  assert(fs.statSync(file).size === size, `${file} matches cleaned scene asset`);
 }
 
 console.log('\nResume District clean-scene verification passed.');
+
