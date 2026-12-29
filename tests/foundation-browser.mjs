@@ -9,7 +9,7 @@ async function checkNarration(number, words){
  await video.waitFor();
  assert.match(await video.getAttribute('src'),number==='01'?/nova-opening-01\.mp4$/:new RegExp(`narration-${number}\\.mp3$`));
  assert.match(await video.locator('track').getAttribute('src'),new RegExp(`narration-${number}\\.vtt$`));
- await page.waitForFunction(()=>{const v=document.querySelector('.caption-video');return v && v.readyState>=1 && v.textTracks.length && v.textTracks[0].cues?.length>0});
+ try{await page.waitForFunction(()=>{const v=document.querySelector('.caption-video');return v && v.readyState>=1 && v.textTracks.length && v.textTracks[0].cues?.length>0},null,{timeout:10000})}catch(e){console.log('media diagnostics',await video.evaluate(v=>({src:v.currentSrc,readyState:v.readyState,networkState:v.networkState,error:v.error?.message,code:v.error?.code,trackMode:v.textTracks[0]?.mode,cues:v.textTracks[0]?.cues?.length,trackReady:v.querySelector('track')?.readyState,canPlay:v.canPlayType('video/mp4; codecs="avc1.42E01E, mp4a.40.2"')})));throw e}
  await video.evaluate(async v=>{v.currentTime=.5;await v.play()});
  await page.waitForFunction(expected=>document.querySelector('.recorded-captions')?.textContent?.includes(expected),words);
  const state=await video.evaluate(v=>({paused:v.paused,duration:v.duration,cues:v.textTracks[0].cues.length}));
