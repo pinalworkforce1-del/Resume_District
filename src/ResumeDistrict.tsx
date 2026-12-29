@@ -212,8 +212,8 @@ export default function ResumeDistrict(){
   if(classic){
     // Preserve the Immersive story cursor; Classic owns only its lesson cursor.
     if(session&&!j.mazeXpV1)return <main className="loading">Preparing your saved progress…</main>;
-    return <main style={{height:"100dvh",display:"flex",flexDirection:"column",overflow:"hidden",background:"#edf2f7"}}>
-      <header style={{display:"flex",gap:12,alignItems:"center",justifyContent:"space-between",minHeight:64,padding:"8px 16px",background:"#102638",color:"white",flexWrap:"wrap"}}>
+    return <main className="rd-classic-host" style={{height:"100dvh",display:"flex",flexDirection:"column",overflow:"hidden",background:"#070c20"}}>
+      <header style={{display:"flex",gap:12,alignItems:"center",justifyContent:"space-between",minHeight:56,padding:"8px 16px",background:"#080d1c",color:"#eef8ff",flexWrap:"wrap",flexShrink:0}}>
         {modeSelector}<span role="status" style={{fontSize:13}}>{!supabaseConfigured?"Integration test · device only":sync==="error"?"Device saved · cloud paused":sync==="saving"?"Saving…":sync==="saved"?"Saved to Level Up":"Local"}</span>
         <a style={{color:"#a9e2d9",fontSize:13}} href={PORTAL+"?from=resume-district"}>← Opportunity City</a>
       </header>
