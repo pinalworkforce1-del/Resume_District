@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./classic.css";
+import {CORE_SCENES,FOUNDATION_WHAT,FOUNDATION_WHY,isFoundationScene,normalizeScene,sceneImageFile,nextImmersiveScene,previousImmersiveScene,visibleImmersiveScene} from "./foundation-route";
 import ClassicCourse from "./ClassicCourse";
 import { reconcileProgress } from "./progress-reconcile";
 import type { Session } from "@supabase/supabase-js";
@@ -28,7 +29,7 @@ const ASSETS="assets/resume/scenes";
 const PORTAL="https://pinalworkforce1-del.github.io/Level_Up_Portal/";
 const RESUME_BUILDER="https://pinalworkforce1-del.github.io/Level-Up-Resume-Staging/?from=resume-district";
 const MY_RESUMES="https://pinalworkforce1-del.github.io/Level-Up-Resume-Staging/my-resumes.html";
-const titles=["Enter Resume District","The District Map","No Experience? Look Again","Transferable Skills Unlocked","Interview Access","Build the Right Path","Recruiter Perspective","The Keyword Forge","Protect Your Brand","Integrity Unlocked","Your Résumé, Built","Interview Gate Unlocked","Level Up Reflection","Resume District","Interview Arena","First Day Challenge","Money Moves"];
+const titles=["Enter Resume District","The District Map","No Experience? Look Again","Transferable Skills Unlocked","Interview Access","Build the Right Path","Recruiter Perspective","The Keyword Forge","Protect Your Brand","Integrity Unlocked","Your Résumé, Built","Interview Gate Unlocked","Level Up Reflection","Resume District","Interview Arena","First Day Challenge","Money Moves","What Is a Résumé?","Why a Résumé Matters"];
 const alts=[
   "A learner enters a neon city where Resume District is the first destination.",
   "A neon Level Up city map shows four career-readiness districts around Opportunity Plaza and a Career Skill Tree.",
@@ -46,8 +47,22 @@ const alts=[
   "Resume District completion scene.",
   "Interview Arena preview.",
   "First Day Challenge preview.",
-  "Money Moves preview."
+  "Money Moves preview.",
+  "Alex and Nova explore a glowing sample résumé surrounded by five symbols for contact details, summary, skills, experience, and education.",
+  "Alex and Nova follow a glowing path connecting a job opportunity board, a résumé, and a conversation doorway."
 ];
+const foundationLessons:Record<string,{title:string;body:string}>={
+  what:{title:"What is a résumé?",body:"A résumé is a short document that introduces your skills, experience, education, and training to an employer. It highlights what you can offer. You can start one even if you have never held a paid job."},
+  contact:{title:"Contact information",body:"Your name, phone number, professional email, and city and state help an employer reach you. You generally do not need to include your full street address or date of birth."},
+  summary:{title:"Professional summary",body:"A short, targeted snapshot can introduce what you offer and connect your strengths to an opportunity."},
+  skills:{title:"Skills",body:"Skills are abilities you can demonstrate, such as communication, teamwork, organization, or technical skills. Include skills that honestly fit you and the role."},
+  experience:{title:"Experience",body:"Experience can come from paid work, school, caregiving, volunteering, and other real responsibilities. Describe what you actually did."},
+  education:{title:"Education and training",body:"Include relevant school, courses, training, certifications, or credentials, along with dates when appropriate."},
+  why:{title:"Why does a résumé matter?",body:"When an employer requests a résumé, it helps them see how your qualifications connect to the opportunity. A clear, relevant résumé may lead to an interview, but it does not guarantee a job. Not every employer requires a résumé."},
+  opportunity:{title:"An opportunity",body:"Alex finds a position that looks interesting. The job posting can help identify the employer's needs and the skills or experiences that are relevant."},
+  introduce:{title:"Make an introduction",body:"When a résumé is requested, Alex can use it to introduce real skills, experience, education, and training in relation to the opportunity."},
+  conversation:{title:"A possible conversation",body:"A clear résumé may help an employer decide to learn more and invite Alex to an interview. It is an opportunity to be considered, not a promise of an interview or job."},
+};
 const sourceLessons:Record<Source,{skills:string[];body:string}> = {
   Sports:{skills:["Teamwork","Discipline","Resilience"],body:"Practice, support teammates, follow a plan, and adapt under pressure."},
   Volunteering:{skills:["Service","Initiative","Reliability"],body:"Show up for a cause, help people, solve needs, and work with a team."},
@@ -91,12 +106,32 @@ export default function ResumeDistrict(){
   const [modal,setModal]=useState<string|null>(null);
   const [playing,setPlaying]=useState(false);
   const [started,setStarted]=useState(false);
+  const [captionText,setCaptionText]=useState("");
   const [interactionReady,setInteractionReady]=useState(false);
   const [audioOn,setAudioOn]=useState(true);
   const [toast,setToast]=useState("");
   const [online,setOnline]=useState(()=>navigator.onLine);
   const video=useRef<HTMLVideoElement>(null);
+  const fxAudio=useRef<AudioContext|null>(null);
+  const [effectsOn,setEffectsOn]=useState(()=>{try{return localStorage.getItem("levelup-rd-sfx")!=="off"}catch{return true}});
+  useEffect(()=>()=>{void fxAudio.current?.close()},[]);
+  function toggleEffects(){setEffectsOn(previous=>{const next=!previous;try{localStorage.setItem("levelup-rd-sfx",next?"on":"off")}catch{}return next})}
+  function playEffect(kind:"select"|"award"){
+    if(!effectsOn)return;
+    try {
+      const Ctor=window.AudioContext||(window as typeof window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
+      if(!Ctor)return;
+      const ctx=fxAudio.current||(fxAudio.current=new Ctor());
+      if(ctx.state==="suspended")void ctx.resume().catch(()=>{});
+      const start=ctx.currentTime;
+      const tones=kind==="award"?[[680,0,.13],[910,.10,.15],[1180,.20,.22]]:[[590,0,.08],[820,.06,.10]];
+      tones.forEach(([frequency,delay,duration])=>{const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type="sine";osc.frequency.setValueAtTime(frequency,start+delay);osc.frequency.exponentialRampToValueAtTime(frequency*1.07,start+delay+duration);gain.gain.setValueAtTime(.0001,start+delay);gain.gain.exponentialRampToValueAtTime(kind==="award"?.065:.035,start+delay+.015);gain.gain.exponentialRampToValueAtTime(.0001,start+delay+duration);osc.connect(gain);gain.connect(ctx.destination);osc.start(start+delay);osc.stop(start+delay+duration+.02)})
+    }catch{/* Sound effects are optional and never block an activity. */}
+  }
   const scene=j.scene;
+  const recordedScene:Record<number,string>={0:"01",17:"18",18:"19",2:"03",3:"04",5:"06",6:"07",7:"08",8:"09",9:"10",10:"11",12:"13"};
+  const recording=recordedScene[scene];
+  const hasNarration=scene<13||Boolean(recording);
   const [classic,setClassic]=useState(readClassic);
   useEffect(()=>{const refresh=()=>{setClassic(readClassic());setModal(null)};window.addEventListener("storage",refresh);window.addEventListener("pageshow",refresh);return()=>{window.removeEventListener("storage",refresh);window.removeEventListener("pageshow",refresh)}},[]);
   function changeMode(next:boolean){if(next===classic)return;video.current?.pause();setModal(null);try{localStorage.setItem(MODE_KEY,next?"alternate":"original")}catch{}setClassic(next)}
@@ -145,18 +180,18 @@ export default function ResumeDistrict(){
   // Cloud hydration is handled above before persistence.
   useEffect(()=>{if(!hydrated||j.mazeXpV1)return;const legacyTips=tipNames.filter(t=>j.completed.includes("tip-"+slug(t))).length;setJ(v=>({...v,xp:v.xp+(legacyTips*25),mazeXpV1:true}));},[hydrated,j.mazeXpV1]);
   useEffect(()=>{if(!session||!supabase||!hydrated||cloudReadUser!==session.user.id)return;setSync("saving");const timer=setTimeout(async()=>{const done=j.completed.includes("reflection");const {error}=await supabase!.from("module_progress").upsert({user_id:session.user.id,module_id:MODULE_ID,journey_state:j,xp:j.xp,is_complete:done,completed_at:j.completionDate||null},{onConflict:"user_id,module_id"});if(!error)(window as any).LevelUpOfflineProgress?.markSynced(MODULE_ID);setSync(error?"error":"saved")},800);return()=>clearTimeout(timer)},[j,session?.user.id,hydrated,cloudReadUser]);
-  useEffect(()=>{video.current?.pause();setPlaying(false);setStarted(false);setInteractionReady(scene>=13);video.current?.load();},[scene,classic]);
+  useEffect(()=>{video.current?.pause();setPlaying(false);setStarted(false);setCaptionText("");setInteractionReady(scene>=13);video.current?.load();},[scene,classic]);
   useEffect(()=>{if(video.current)video.current.playbackRate=j.playbackRate||1},[j.playbackRate,scene]);
-  useEffect(()=>{if(classic||!video.current||scene>=13)return;const t=setTimeout(()=>video.current?.play().catch(()=>{}),220);return()=>clearTimeout(t)},[scene,classic]);
+  useEffect(()=>{if(classic||!video.current||!hasNarration)return;const t=setTimeout(()=>video.current?.play().catch(()=>{}),220);return()=>clearTimeout(t)},[scene,classic]);
   const required=useMemo(()=>["experience-source","translator","anatomy","keywords","brand","integrity","builder","reflection"],[]);
   const resumeComplete=j.completed.includes("reflection");
   function update(p:Partial<Journey>){setJ(v=>({...v,...p}))}
   function answer(p:Partial<Answers>){setJ(v=>({...v,answers:{...v.answers,...p}}))}
-  function complete(id:string,xp:number){const already=j.completed.includes(id);setJ(v=>({...v,xp:v.completed.includes(id)?v.xp:v.xp+xp,completed:v.completed.includes(id)?v.completed:[...v.completed,id],completionDate:id==="reflection"?(v.completionDate||new Date().toISOString()):v.completionDate}));if(!already&&xp>0){setToast(`+${xp} XP`);setTimeout(()=>setToast(""),1800)}}
+  function complete(id:string,xp:number){const already=j.completed.includes(id);setJ(v=>({...v,xp:v.completed.includes(id)?v.xp:v.xp+xp,completed:v.completed.includes(id)?v.completed:[...v.completed,id],completionDate:id==="reflection"?(v.completionDate||new Date().toISOString()):v.completionDate}));if(!already&&xp>0){playEffect("award");setToast(`+${xp} XP`);setTimeout(()=>setToast(""),1800)}}
   function next(){if(scene===5)update({scene:7});else if(scene<16)update({scene:scene+1})}
   function previous(){if(scene===7)update({scene:5});else if(scene===6)update({scene:5});else if(scene>0)update({scene:scene-1})}
-  function toggle(){if(!video.current||scene>=13)return;playing?video.current.pause():video.current.play().catch(()=>{})}
-  function skip(){if(!video.current)return;video.current.pause();try{video.current.currentTime=video.current.duration||0}catch{}setPlaying(false);setStarted(false);setInteractionReady(true)}
+  function toggle(){if(!video.current||!hasNarration)return;playing?video.current.pause():video.current.play().catch(()=>{})}
+  function skip(){if(!video.current)return;video.current.pause();try{video.current.currentTime=video.current.duration||0}catch{}setPlaying(false);setStarted(false);setCaptionText("");setInteractionReady(true)}
   function restart(){if(confirm("Restart Resume District and clear this test progress?"))setJ({...EMPTY,name:j.name})}
   async function magic(){if(!supabase||!email.trim())return;const {error}=await supabase.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:authRedirectUrl()}});if(!error)setSent(true)}
   async function beginWithName(name:string){update({name});if(session&&supabase&&!profileName){const {error}=await supabase.from("profiles").upsert({user_id:session.user.id,display_name:name},{onConflict:"user_id",ignoreDuplicates:true});if(!error)setProfileName(name)}}
@@ -164,7 +199,8 @@ export default function ResumeDistrict(){
   if(supabaseConfigured&&!session)return <main className="welcome auth"><section><div className="brand"><b>LU</b><span>LEVEL UP<small>RESUME DISTRICT</small></span></div><p className="kicker">YOUR NEXT DISTRICT IS OPEN</p><h1>Sign in to continue</h1><p>Your Level Up account saves your progress across devices.</p>{sent?<div className="feedback"><b>Check your email</b><p>Use the secure link to return to Resume District.</p></div>:<><label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} onKeyDown={e=>e.key==="Enter"&&magic()}/></label><button className="primary" onClick={magic}>Email my sign-in link</button></>}</section></main>;
   if(!j.name)return <main className="welcome"><section><div className="brand"><b>LU</b><span>LEVEL UP<small>RESUME DISTRICT</small></span></div><p className="kicker">INTERVIEW UNLOCKED • EPISODE 1</p><h1>Show what you can do.</h1><p>Turn work, school, caregiving, service, and life experience into résumé-ready evidence.</p><label>What should we call you?<input autoFocus onKeyDown={e=>{const n=(e.target as HTMLInputElement).value.trim();if(e.key==="Enter"&&n)void beginWithName(n)}}/></label><p className="hint">Enter your name and press Enter to begin.</p></section></main>;
   const num=String(scene+1).padStart(2,"0");
-  const preview=scene>=13;
+  const foundationScene=isFoundationScene(scene);
+  const preview=scene>=13&&!foundationScene;
   const bonus=scene===6;
   const visibleSceneCount=12;
   const visibleScene=scene<=5?scene+1:scene===6?6:scene<=12?scene:12;
@@ -196,16 +232,19 @@ export default function ResumeDistrict(){
         <button className="resume-library" onClick={()=>online&&window.open(MY_RESUMES,"_blank","noopener")} disabled={!online} aria-label={online?"Open My Résumés":"My Résumés requires an internet connection"} title={online?"Open My Résumés":"Available when you are back online"}>{online?"My Résumés":"My Résumés • Online"}</button>
         <button className="utility-button help-button" onClick={()=>setModal("help")} aria-label="Open Resume District help" title="Help"><span aria-hidden="true">?</span><b>Help</b></button>
         <button className="scene-source-control" onClick={()=>setModal("access")} aria-label="Accessibility and scene description">◉</button>
-        <button className="scene-source-control" onClick={toggle} disabled={scene>=13} aria-label={playing?"Pause narration":"Play narration"}>{playing?"Ⅱ":"▶"}</button>
-        <button className="scene-source-control" onClick={()=>setAudioOn(v=>!v)} disabled={scene>=13} aria-label={audioOn?"Mute narration":"Turn on narration"}>{audioOn?"🔊":"🔇"}</button>
+        <button className="scene-source-control" onClick={toggle} disabled={!hasNarration} aria-label={playing?"Pause narration":"Play narration"}>{playing?"Ⅱ":"▶"}</button>
+        <button className="scene-source-control" onClick={()=>setAudioOn(v=>!v)} disabled={!hasNarration} aria-label={audioOn?"Mute narration":"Turn on narration"}>{audioOn?"🔊":"🔇"}</button>
+        <button className="utility-button effects-button" onClick={toggleEffects} aria-pressed={effectsOn} aria-label={effectsOn?"Sound effects on; turn off":"Sound effects off; turn on"} title={effectsOn?"Turn sound effects off":"Turn sound effects on"}><span aria-hidden="true">♪</span><b>{effectsOn?"Effects on":"Effects off"}</b></button>
         <button className="utility-button clear-button" onClick={restart} aria-label="Clear Resume District progress" title="Clear Resume District progress"><span aria-hidden="true">↻</span><b>Clear</b></button>
       </div>
     </header>
-    <section className="stage" aria-label={titles[scene]}>
-      <img src={`${ASSETS}/slide-${num}.webp`} alt={alts[scene]}/>
-      {scene<13&&<><div className={`caption-mask ${started?"visible":""}`} aria-hidden="true"/><video ref={video} className="caption-video" src={`${ASSETS}/narration-${num}.mp4`} playsInline muted={!audioOn} preload="auto" onLoadedMetadata={e=>{e.currentTarget.playbackRate=j.playbackRate||1}} onPlay={e=>{e.currentTarget.playbackRate=j.playbackRate||1;setPlaying(true);setStarted(true)}} onPause={()=>setPlaying(false)} onEnded={()=>{setPlaying(false);setStarted(false);setInteractionReady(true)}}/></>}
-      {scene<13&&started&&<button className="skip" onClick={skip}>Skip narration</button>}
-      {scene<13&&!started&&!playing&&<button className="play-fallback" onClick={toggle}>▶ Play narration & captions</button>}
+    <section className={`stage ${started?"narration-active":""}`} aria-label={titles[scene]} onClickCapture={e=>{if((e.target as HTMLElement).closest(".skill-zone,.source-zone,.tip-zone,.activity-trigger,.keyword-zone,.digital-zone,.email-zone,.map-zone,.xp-scroll,.foundation-zone,.foundation-guide"))playEffect("select")}}>
+      {scene!==0&&<img src={`${ASSETS}/${sceneImageFile(scene)}`} alt={alts[scene]}/>}
+      {hasNarration&&<><div className={`caption-mask ${started?"visible":""}`} aria-hidden="true"/><video key={scene} ref={video} aria-label={scene===0?"Nova welcomes you to Resume District":undefined} className={`caption-video ${scene===0?"nova-opening":""} ${recording?"vtt-captions":""}`} src={scene===0?`${ASSETS}/nova-opening-01.mp4`:`${ASSETS}/narration-${recording||num}.${recording?"mp3":"mp4"}`} playsInline muted={!audioOn} preload="auto" onLoadedMetadata={e=>{e.currentTarget.playbackRate=j.playbackRate||1}} onPlay={e=>{e.currentTarget.playbackRate=j.playbackRate||1;setPlaying(true);setStarted(true)}} onTimeUpdate={e=>{if(recording){const track=e.currentTarget.textTracks[0];if(track){if(track.mode!=="hidden")track.mode="hidden";setCaptionText(Array.from(track.activeCues||[]).map(cue=>cue instanceof VTTCue?cue.text:"").join("\n"))}}}} onPause={()=>setPlaying(false)} onEnded={()=>{setPlaying(false);setStarted(false);setInteractionReady(true)}}>{recording&&<track key={scene} ref={node=>{if(node&&node.track.mode!=="hidden")node.track.mode="hidden"}} kind="captions" src={`${ASSETS}/narration-${recording}.vtt`} srcLang="en" label="English captions" onLoad={e=>{e.currentTarget.track.mode="hidden"}}/>}</video></>}
+      {recording&&started&&captionText&&<div className="recorded-captions">{captionText}</div>}
+      {hasNarration&&started&&<button className="skip" onClick={skip}>Skip narration</button>}
+      {hasNarration&&!started&&!playing&&<button className="play-fallback" onClick={toggle}>▶ Play narration & captions</button>}
+      {foundationScene&&<FoundationScene scene={scene} open={id=>setModal("foundation:"+id)}/>}
       {scene===1&&<MapHotspots completed={resumeComplete} go={s=>update({scene:s})} info={()=>setModal("skill-tree")}/>}
       {scene===2&&interactionReady&&<><div className="explore-hint">Select each glowing experience • {sourceDone} of 5 explored</div>{sourceOrder.map((s,i)=><button key={s} className={`image-zone source-zone source-${i} ${j.completed.includes("source-"+slug(s))?"done":""}`} onClick={()=>setModal(`source:${s}`)} aria-label={`Explore ${s} experience`}><span>{s}</span></button>)}</>}
       {scene===3&&interactionReady&&<><div className="explore-hint">Explore each skill • {skillDone} of 5 explored</div>{skillLessons.map((s,i)=><button key={s[0]} className={`skill-zone skill-${i} ${j.completed.includes("skill-"+s[0])?"done":""}`} onClick={()=>setModal("skill:"+s[0])} aria-label={`Explore ${s[1]}`}><span>{s[1]}</span></button>)}<button className="activity-trigger translator" onClick={()=>setModal("translator")}>✦ Build a résumé bullet</button></>}
@@ -228,7 +267,7 @@ export default function ResumeDistrict(){
       {scene<13&&<button className="next-world" onClick={next} aria-label={scene===5?"Continue to Keyword Forge":"Continue to next scene"}><span>Continue</span></button>}
       {toast&&<div className="toast" role="status">{toast}</div>}
     </section>
-    {!preview&&<nav className="phase-nav" aria-label="Resume District levels">{phases.slice(0,4).map(([label,start,end],i)=>{const active=scene>=start&&scene<=end,done=scene>end;return <button key={label} disabled={scene<start} className={active?"active":done?"done":""} onClick={()=>update({scene:start})}><span>{done?"✓":i+1}</span>{label}</button>})}</nav>}
+    {!preview&&<nav className="phase-nav" aria-label="Resume District levels">{phases.slice(0,4).map(([label,start,end],i)=>{const phaseScene=foundationScene?0:scene;const active=phaseScene>=start&&phaseScene<=end,done=phaseScene>end;return <button key={label} disabled={phaseScene<start} className={active?"active":done?"done":""} onClick={()=>update({scene:start})}><span>{done?"✓":i+1}</span>{label}</button>})}</nav>}
     {modal&&<Modal title={modalTitle(modal)} close={()=>setModal(null)}>{modal==="access"?<AccessibilityPanel j={j} scene={scene} onUpdate={p=>update(p)} close={()=>setModal(null)}/>:renderModal(modal,j,answer,complete,()=>setModal(null),s=>update({scene:s}))}</Modal>}
     <span className="sr-only" aria-live="polite">{required.filter(x=>j.completed.includes(x)).length} of {required.length} required activities complete.</span>
   </main>
@@ -236,6 +275,29 @@ export default function ResumeDistrict(){
 
 function MapHotspots({completed,go,info}:{completed:boolean;go:(s:number)=>void;info:()=>void}){
   return <>{mapZones.map(z=><button key={z.id} style={{left:z.x+"%",top:z.y+"%",width:z.w+"%",height:z.h+"%"}} className="map-zone" onClick={()=>go(z.scene)} aria-label={`Open ${z.label}`}><span>{z.label}</span></button>)}<button className="map-zone skill-tree" onClick={info} aria-label="Learn about the Career Skill Tree"><span>{completed?"Explore Career Skill Tree":"Career Skill Tree locked — learn how to unlock"}</span></button></>
+}
+type FoundationZone={id:string;label:string;left:string;top:string;width:string;height:string};
+const foundationWhatZones:FoundationZone[]=[
+  {id:"contact",label:"Contact information",left:"22%",top:"8%",width:"14%",height:"18%"},
+  {id:"summary",label:"Professional summary",left:"26%",top:"28%",width:"14%",height:"18%"},
+  {id:"skills",label:"Skills",left:"71%",top:"15%",width:"15%",height:"20%"},
+  {id:"experience",label:"Experience",left:"71%",top:"36%",width:"16%",height:"20%"},
+  {id:"education",label:"Education and training",left:"70%",top:"57%",width:"17%",height:"21%"},
+];
+const foundationWhyZones:FoundationZone[]=[
+  {id:"opportunity",label:"Explore an opportunity",left:"24%",top:"8%",width:"23%",height:"49%"},
+  {id:"introduce",label:"Introduce your qualifications",left:"54%",top:"18%",width:"18%",height:"37%"},
+  {id:"conversation",label:"A possible conversation",left:"79%",top:"12%",width:"19%",height:"40%"},
+];
+function FoundationScene({scene,open}:{scene:number;open:(id:string)=>void}){
+ const zones=scene===FOUNDATION_WHAT?foundationWhatZones:foundationWhyZones;
+ const [seen,setSeen]=useState<string[]>([]);
+ useEffect(()=>setSeen([]),[scene]);
+ return <>
+  <div className="foundation-hint"><strong>{scene===FOUNDATION_WHAT?"What is a résumé?":"Why does a résumé matter?"}</strong><span>{scene===FOUNDATION_WHAT?"A résumé introduces your skills and experience to an employer. Select each glowing symbol to explore what it can contain.":"A résumé can help an employer see your fit. Explore the opportunity, résumé, and conversation doorway."}</span><button type="button" className="foundation-guide" onClick={()=>open(scene===FOUNDATION_WHAT?"what":"why")}>Read Nova's guide</button></div>
+  {zones.map(z=><button type="button" key={z.id} className={`foundation-zone ${seen.includes(z.id)?"done":""}`} style={{left:z.left,top:z.top,width:z.width,height:z.height}} aria-label={z.label} onClick={()=>{setSeen(v=>v.includes(z.id)?v:[...v,z.id]);open(z.id)}}><span>{z.label}</span></button>)}
+  <span className="sr-only" aria-live="polite">{seen.length} of {zones.length} items explored</span>
+ </>
 }
 function Modal({title,close,children}:{title:string;close:()=>void;children:React.ReactNode}){return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&close()}><section className="modal" role="dialog" aria-modal="true" aria-label={title}><header><div><p className="kicker">RESUME DISTRICT • SKILL LAB</p><h2>{title}</h2></div><button className="close" onClick={close} aria-label="Close">×</button></header>{children}</section></div>}
 function Choices({label,items,value,onChange,multi=false}:{label:string;items:string[];value?:string|string[];onChange:(v:any)=>void;multi?:boolean}){const chosen=(x:string)=>Array.isArray(value)?value.includes(x):value===x;return <fieldset><legend>{label}</legend><div className="choices">{items.map(x=><button key={x} className={chosen(x)?"selected":""} onClick={()=>multi?onChange(Array.isArray(value)?(chosen(x)?value.filter(v=>v!==x):[...value,x]):[x]):onChange(x)}>{chosen(x)?"✓ ":""}{x}</button>)}</div></fieldset>}
@@ -248,12 +310,13 @@ function AccessibilityPanel({j,scene,onUpdate,close}:{j:Journey;scene:number;onU
       <label className="preference-row"><span><strong>Reduce motion</strong><small>Turns off pulses and decorative movement.</small></span><input type="checkbox" checked={j.reducedMotion} onChange={e=>onUpdate({reducedMotion:e.target.checked})}/></label>
       <fieldset className="speed-options"><legend>Narration speed</legend><div>{[0.75,1,1.25,1.5].map(rate=><button key={rate} type="button" className={j.playbackRate===rate?"selected":""} aria-pressed={j.playbackRate===rate} onClick={()=>onUpdate({playbackRate:rate})}>{rate}×</button>)}</div></fieldset>
     </div>
-    <p className="caption-note">Captions are included with every narration video. You can pause, replay, mute, change speed, or skip narration without losing access to the scene.</p>
+    <p className="caption-note">Captions are included with narration. You can pause, replay, mute, change speed, or skip narration without losing access to the scene.</p>
     <button className="primary" onClick={close}>Return to Resume District</button>
   </>
 }
 function renderModal(kind:string,j:Journey,answer:(p:Partial<Answers>)=>void,complete:(id:string,xp:number)=>void,close:()=>void,go:(s:number)=>void){
   const a=j.answers;
+  if(kind.startsWith("foundation:")){const lesson=foundationLessons[kind.slice(11)];return lesson?<><div className="micro"><p>{lesson.body}</p></div><button className="primary" onClick={close}>Return to the scene</button></>:null;}
   if(kind.startsWith("source:")){
     const source=kind.slice(7) as Source,l=sourceLessons[source],saved=a.experienceResponses?.[source]||{skills:[],note:""};
     const fit=a.experienceFit?.[source];
@@ -371,7 +434,7 @@ function ExperienceTranslator({answers:a,already,save}:{answers:Answers;already:
   </div>
 }
 function slug(x:string){return x.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")}
-function modalTitle(k:string){if(k.startsWith("source:"))return k.slice(7)+" Experience";if(k.startsWith("skill:"))return "Transferable Skill";if(k.startsWith("tip:"))return "Résumé Quest Tip";return ({translator:"Experience Translator",email:"Professional Email Checkpoint",anatomy:"Résumé Anatomy",recruiter:"Recruiter Perspective — Bonus",keywords:"Keyword Forge",brand:"Digital Presence Check",integrity:"Integrity Crossroads",builder:"Résumé Readiness",reflection:"Resume District Reflection",review:"Resume District Review",help:"Help",access:"Accessibility","skill-tree":"Career Skill Tree"} as Record<string,string>)[k]||"Resume District"}
+function modalTitle(k:string){if(k.startsWith("foundation:"))return foundationLessons[k.slice(11)]?.title||"Resume District";if(k.startsWith("source:"))return k.slice(7)+" Experience";if(k.startsWith("skill:"))return "Transferable Skill";if(k.startsWith("tip:"))return "Résumé Quest Tip";return ({translator:"Experience Translator",email:"Professional Email Checkpoint",anatomy:"Résumé Anatomy",recruiter:"Recruiter Perspective — Bonus",keywords:"Keyword Forge",brand:"Digital Presence Check",integrity:"Integrity Crossroads",builder:"Résumé Readiness",reflection:"Resume District Reflection",review:"Resume District Review",help:"Help",access:"Accessibility","skill-tree":"Career Skill Tree"} as Record<string,string>)[k]||"Resume District"}
 
 const anatomySections=[["Contact","Name, phone, professional email and location—not a full street address.","Jordan Rivera · Phoenix, AZ · jordan@example.com · 555-0100"],["Summary","A targeted snapshot of the value you offer.","Dependable entry-level candidate with experience supporting community projects and coordinating team tasks."],["Skills","Relevant, honest skills that appear in the target posting.","Teamwork · Organization · Communication"],["Experience","Evidence of what you did and the value it created.","Community volunteer — Organized donated supplies and worked with volunteers to prepare distribution tables."],["Education","School, credentials, training and relevant certifications.","High School Diploma · Example High School"]] as const;
 function AnatomyActivity({already,finish}:{already:boolean;finish:()=>void}){
@@ -382,4 +445,5 @@ function ATSActivity({completed,complete,close}:{completed:string[];complete:(id
  const [seen,setSeen]=useState<string[]>([]);const ids=["tip-ats-scanner","tip-ats-approved"];const ready=ids.every(id=>completed.includes(id)||seen.includes(id));
  return <><p>Applicant tracking systems vary. Clear, truthful, readable information helps employers find relevant evidence.</p><div className="rd-ats"><section><h3>How ATS works</h3><p>Software may parse résumé text and help recruiters locate qualifications. Use relevant terms honestly.</p><button onClick={()=>setSeen(v=>v.includes(ids[0])?v:[...v,ids[0]])}>{seen.includes(ids[0])||completed.includes(ids[0])?"✓ Reviewed":"Mark reviewed"}</button></section><section><h3>Formatting best practices</h3><p>Use standard headings, a simple single-column layout, readable fonts and the requested file type. Avoid image-only résumés, decorative tables and important details in headers or footers.</p><button onClick={()=>setSeen(v=>v.includes(ids[1])?v:[...v,ids[1]])}>{seen.includes(ids[1])||completed.includes(ids[1])?"✓ Reviewed":"Mark reviewed"}</button></section></div><div className="rd-ats"><section className="rd-paper"><h3>Recommended</h3><p>Jordan Rivera</p><hr/><h3>Experience</h3><p>Organized donated supplies.</p><h3>Skills</h3><p>Teamwork · Planning</p></section><section className="rd-paper"><h3>Avoid unnecessary complexity</h3><div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:5}}><div style={{background:"#e0b8cf",padding:8}}>Photo<br/>Icons<br/>Ratings ★★★</div><div style={{background:"#dbe1f3",padding:8}}>Text boxes<br/>Decorative headings<br/>Split content</div></div></section></div><button className="primary" disabled={!ready} onClick={()=>{ids.forEach(id=>complete(id,25));close()}}>Complete both sections</button></>
 }
+
 

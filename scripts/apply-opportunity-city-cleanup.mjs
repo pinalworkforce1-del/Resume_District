@@ -38,7 +38,7 @@ replaceOne(
 replaceOne(
   "phases",
   'const phases=[["Experience",0,3],["Skills",4,7],["Build Résumé",8,10],["Interview Ready",11,12],["District Map",13,16]] as const;',
-  'const phases=[["Experience",0,3],["Build Résumé",5,7],["Professional Brand",8,10],["Reflection",12,12]] as const;\nconst CORE_SCENES=[0,2,3,5,7,8,9,10,12] as const;\nfunction normalizeScene(scene:number){if(scene===1)return 0;if(scene===4)return 3;if(scene===11)return 10;if(scene>=13)return 12;return scene}'
+  'const phases=[["Experience",0,3],["Build Résumé",5,7],["Professional Brand",8,10],["Reflection",12,12]] as const;'
 );
 
 replaceOne("hydrated local route",'local={...local,name:cachedName||local.name};','local={...local,name:cachedName||local.name,scene:normalizeScene(local.scene)};');
@@ -47,13 +47,13 @@ replaceOne("hydrated remote route",'const remote={...EMPTY,...raw} as Journey;',
 replaceOne(
   "next routing",
   'function next(){if(scene===5)update({scene:7});else if(scene<16)update({scene:scene+1})}',
-  'function next(){const route:Record<number,number>={0:2,2:3,3:5,5:7,6:7,7:8,8:9,9:10,10:12};const target=route[scene];if(target!==undefined)update({scene:target})}'
+  'function next(){const target=nextImmersiveScene(scene);if(target!==undefined)update({scene:target})}'
 );
 
 replaceOne(
   "previous routing",
   'function previous(){if(scene===7)update({scene:5});else if(scene===6)update({scene:5});else if(scene>0)update({scene:scene-1})}',
-  'function previous(){const route:Record<number,number>={2:0,3:2,5:3,6:5,7:5,8:7,9:8,10:9,12:10};const target=route[scene];if(target!==undefined)update({scene:target})}'
+  'function previous(){const target=previousImmersiveScene(scene);if(target!==undefined)update({scene:target})}'
 );
 
 replaceOne(
@@ -65,7 +65,7 @@ replaceOne(
 replaceOne(
   "visible scene count",
   'const visibleSceneCount=12;\n  const visibleScene=scene<=5?scene+1:scene===6?6:scene<=12?scene:12;',
-  'const visibleSceneCount=CORE_SCENES.length;\n  const visibleScene=bonus?4:Math.max(1,CORE_SCENES.indexOf(scene as (typeof CORE_SCENES)[number])+1);'
+  'const visibleSceneCount=CORE_SCENES.length;\n  const visibleScene=visibleImmersiveScene(scene);'
 );
 
 replaceOne(
@@ -89,7 +89,7 @@ replaceOne(
 replaceOne(
   "next hotspot stop at reflection",
   '{scene<13&&<button className="next-world"',
-  '{scene<12&&<button className="next-world shell-continue-trigger"'
+  '{(scene<12||foundationScene)&&<button className="next-world shell-continue-trigger"'
 );
 
 replaceOne(
@@ -100,6 +100,6 @@ replaceOne(
 
 fs.writeFileSync(path, source);
 console.log("Applied Resume District Opportunity City cleanup.");
-console.log("Core route: 0 → 2 → 3 → 5 → 7 → 8 → 9 → 10 → 12");
+console.log("Core route: 0 → 17 → 18 → 2 → 3 → 5 → 7 → 8 → 9 → 10 → 12");
 console.log("Clean scene artwork is used directly; no legacy footer fill/mask is applied.");
 console.log("Skipped legacy scenes: 1 (old map), 4 (old interview access), 11 (old interview gate), 13–16 (old previews).");
