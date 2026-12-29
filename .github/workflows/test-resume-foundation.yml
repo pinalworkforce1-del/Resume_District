@@ -23,3 +23,5 @@ jobs:
           npx vite preview --host 127.0.0.1 --port 4173 > /tmp/resume-preview.log 2>&1 &
           for i in {1..30}; do curl -sf http://127.0.0.1:4173/Resume_District/ > /dev/null && break; sleep 1; done
           node tests/foundation-browser.mjs
+          python3 scripts/make-audio-review.py
+          node tests/audio-review-browser.mjs
