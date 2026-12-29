@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./classic.css";
-import {CORE_SCENES,FOUNDATION_WHAT,FOUNDATION_WHY,isFoundationScene,normalizeScene,nextImmersiveScene,previousImmersiveScene,visibleImmersiveScene} from "./foundation-route";
+import {CORE_SCENES,FOUNDATION_WHAT,FOUNDATION_WHY,isFoundationScene,normalizeScene,sceneImageFile,nextImmersiveScene,previousImmersiveScene,visibleImmersiveScene} from "./foundation-route";
 import ClassicCourse from "./ClassicCourse";
 import { reconcileProgress } from "./progress-reconcile";
 import type { Session } from "@supabase/supabase-js";
@@ -239,7 +239,7 @@ export default function ResumeDistrict(){
       </div>
     </header>
     <section className={`stage ${started?"narration-active":""}`} aria-label={titles[scene]} onClickCapture={e=>{if((e.target as HTMLElement).closest(".skill-zone,.source-zone,.tip-zone,.activity-trigger,.keyword-zone,.digital-zone,.email-zone,.map-zone,.xp-scroll,.foundation-zone,.foundation-guide"))playEffect("select")}}>
-      {scene!==0&&<img src={`${ASSETS}/slide-${num}.webp`} alt={alts[scene]}/>}
+      {scene!==0&&<img src={`${ASSETS}/${sceneImageFile(scene)}`} alt={alts[scene]}/>}
       {hasNarration&&<><div className={`caption-mask ${started?"visible":""}`} aria-hidden="true"/><video key={scene} ref={video} aria-label={scene===0?"Nova welcomes you to Resume District":undefined} className={`caption-video ${scene===0?"nova-opening":""} ${recording?"vtt-captions":""}`} src={scene===0?`${ASSETS}/nova-opening-01.mp4`:`${ASSETS}/narration-${recording||num}.${recording?"mp3":"mp4"}`} playsInline muted={!audioOn} preload="auto" onLoadedMetadata={e=>{e.currentTarget.playbackRate=j.playbackRate||1}} onPlay={e=>{e.currentTarget.playbackRate=j.playbackRate||1;setPlaying(true);setStarted(true)}} onTimeUpdate={e=>{if(recording){const track=e.currentTarget.textTracks[0];if(track){if(track.mode!=="hidden")track.mode="hidden";setCaptionText(Array.from(track.activeCues||[]).map(cue=>cue instanceof VTTCue?cue.text:"").join("\n"))}}}} onPause={()=>setPlaying(false)} onEnded={()=>{setPlaying(false);setStarted(false);setInteractionReady(true)}}>{recording&&<track key={scene} ref={node=>{if(node&&node.track.mode!=="hidden")node.track.mode="hidden"}} kind="captions" src={`${ASSETS}/narration-${recording}.vtt`} srcLang="en" label="English captions" onLoad={e=>{e.currentTarget.track.mode="hidden"}}/>}</video></>}
       {recording&&started&&captionText&&<div className="recorded-captions">{captionText}</div>}
       {hasNarration&&started&&<button className="skip" onClick={skip}>Skip narration</button>}

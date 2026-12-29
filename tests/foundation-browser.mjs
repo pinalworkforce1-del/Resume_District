@@ -54,6 +54,7 @@ try {
  }
  await next.click();
  await page.locator('.stage[aria-label="No Experience? Look Again"]').waitFor({timeout:10000});
+ assert.match(await stage.locator('img').getAttribute('src'),/clean-slide-03\.webp$/);
  await checkNarration('03','When you hear');
  await page.locator('[data-shell="skip"]').click(); await page.locator('.source-zone').first().waitFor();
  await page.locator('[data-shell="previous"]').click();

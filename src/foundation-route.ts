@@ -16,3 +16,9 @@ const previous:Record<number,number>={[FOUNDATION_WHAT]:0,[FOUNDATION_WHY]:FOUND
 export const nextImmersiveScene=(scene:number)=>next[scene];
 export const previousImmersiveScene=(scene:number)=>previous[scene];
 export function visibleImmersiveScene(scene:number){return scene===6?6:Math.max(1,CORE_SCENES.indexOf(scene as (typeof CORE_SCENES)[number])+1)}
+
+/** Fresh paths avoid serving outdated scene artwork from an existing offline cache. */
+export function sceneImageFile(scene:number){
+ const num=String(scene+1).padStart(2,"0");
+ return `${[2,3,5,6,7,8,9,12].includes(scene)?"clean-slide":"slide"}-${num}.webp`;
+}

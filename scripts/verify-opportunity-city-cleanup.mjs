@@ -37,15 +37,15 @@ for (const [file,size] of Object.entries(expectedNarration)) {
 
 const expectedCleanScenes = {
   'public/assets/resume/scenes/slide-01.webp': 514066,
-  'public/assets/resume/scenes/slide-03.webp': 593490,
-  'public/assets/resume/scenes/slide-04.webp': 540810,
-  'public/assets/resume/scenes/slide-06.webp': 446178,
-  'public/assets/resume/scenes/slide-07.webp': 373366,
-  'public/assets/resume/scenes/slide-08.webp': 496280,
-  'public/assets/resume/scenes/slide-09.webp': 417680,
-  'public/assets/resume/scenes/slide-10.webp': 446054,
+  'public/assets/resume/scenes/clean-slide-03.webp': 593490,
+  'public/assets/resume/scenes/clean-slide-04.webp': 540810,
+  'public/assets/resume/scenes/clean-slide-06.webp': 446178,
+  'public/assets/resume/scenes/clean-slide-07.webp': 373366,
+  'public/assets/resume/scenes/clean-slide-08.webp': 496280,
+  'public/assets/resume/scenes/clean-slide-09.webp': 417680,
+  'public/assets/resume/scenes/clean-slide-10.webp': 446054,
   'public/assets/resume/scenes/slide-11.webp': 367218,
-  'public/assets/resume/scenes/slide-13.webp': 305862,
+  'public/assets/resume/scenes/clean-slide-13.webp': 305862,
   'public/assets/resume/scenes/slide-18.webp': 473884,
   'public/assets/resume/scenes/slide-19.webp': 410694,
 };
